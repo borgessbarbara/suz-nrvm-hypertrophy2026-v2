@@ -218,13 +218,21 @@ copied, so editing a stage script does not invalidate the expensive
 environment layers; the R packages are installed before both, from
 `envs/install_r_packages.R` alone. The build then runs the repository's own
 checks, `create_envs.sh --verify-only` and every R stage's `--help`, so a
-broken image fails instead of shipping, and finally writes `envs/*.lock.yml`
-inside the image — with `envs/R_packages.lock.tsv`, the container carries its
-own version manifest.
+broken image fails instead of shipping. The image carries its own version
+manifest under `/opt/suz-env/`: `envs/*.lock.yml` and `R_packages.lock.tsv`.
+
+**Changed 21 Dec 2026 (B. Borges): the image holds no repository code.** It
+is the software environment only; the clone is mounted at `/work` at run time,
+so code and data come from git, not from the image, and nothing from
+`archive/` or `data/` is published with it. The checks still run during the
+build, in a separate `check` stage that copies the repository; only the marker
+`/opt/suz-env/CHECKS_PASSED` reaches the final image. Image tags name the
+environment version (`env-2026.12`), not a commit. The image is published as
+`itsiaguara/suz-nrvm` on Docker Hub.
 
 `archive/` is deliberately **not** in `.dockerignore`: it is 1.5 MB, and 96 of
-the 127 rows in `metadata/frozen_inputs_checksums.tsv` point into it, so
-excluding it would make `make_checksums.sh --verify` fail inside the container.
+the 127 rows in `metadata/frozen_inputs_checksums.tsv` point into it, so the
+`check` stage needs it in the build context.
 
 ## 1.9 Line endings
 

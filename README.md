@@ -110,44 +110,55 @@ header of `envs/environment_circrna.yml`.
 
 ### Or use Docker
 
-**Pull the prebuilt image** from Docker Hub (`linux/amd64`; about 11 GB):
+The image is the software environment only: R with the analysis packages, the
+five conda tool environments and CLEAR. It holds no code or data from this
+repository; you run it with your clone mounted at `/work`.
+
+**Pull the prebuilt image** from Docker Hub (public, `linux/amd64`):
 
 ```bash
 docker pull --platform linux/amd64 itsiaguara/suz-nrvm:latest
 ```
 
-Tags other than `latest` are the git commit the image was built from, so
-`itsiaguara/suz-nrvm:<commit>` matches that commit of this repository. The
-repository is public; no login is needed to pull. Run it as shown below,
-replacing `suz-nrvm:latest` with `itsiaguara/suz-nrvm:latest`.
+Tags name the environment version (`env-2026.12`, …), not a commit; `latest`
+is the newest. A new version is built only when `envs/` or the `Dockerfile`
+change.
 
-**Or build it yourself.** The `Dockerfile` builds one image on `rocker/r-ver:4.6.2`. R and the
-analysis packages come from rocker, installed by `envs/install_r_packages.R`
-(CRAN from a dated Posit Package Manager snapshot, Bioconductor 3.24). The command-line tools come from conda, copied from
-the official `condaforge/miniforge3` image: `env_qc_align`, `env_feelnc`,
-`env_mirge`, `env_intarna` and `env_circrna`, with CLEAR already installed. `env_r` is not
-built; the R stages use the image's R. The build runs the repository's own
-checks and every R stage's `--help`, so a broken image fails rather than ships.
-
-```bash
-docker build --platform linux/amd64 -t suz-nrvm:latest .
-```
-
-`--platform linux/amd64` matters: bioconda publishes linux-64 only, so an
-Apple-silicon Mac has to emulate. Expect a long first build and several GB —
-`--build-arg ENVS="qc_align"` builds a subset of the conda environments.
-`--build-arg CRAN_DATE=YYYY-MM-DD` and `--build-arg BIOC_VERSION=3.xx` change
-the R pins; the image records what resolved in `envs/R_packages.lock.tsv` and
-`envs/*.lock.yml`.
+**Run it** from the root of your clone:
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
   --user "$(id -u):$(id -g)" \
+  -v "$PWD:/work" \
   -v /path/to/fastq:/data/fastq:ro \
   -v /path/to/references:/data/references:ro \
-  -v "$PWD/results:/opt/suz/results" \
-  suz-nrvm:latest bash
+  itsiaguara/suz-nrvm:latest bash
 ```
+
+Results go to `results/` in your clone, as on a host.
+
+**Or build it yourself.** The `Dockerfile` builds on `rocker/r-ver:4.6.2`. R
+and the analysis packages come from rocker, installed by
+`envs/install_r_packages.R` (CRAN from a dated Posit Package Manager snapshot,
+Bioconductor 3.24). The command-line tools come from conda, copied from the
+official `condaforge/miniforge3` image: `env_qc_align`, `env_feelnc`,
+`env_mirge`, `env_intarna` and `env_circrna`. `env_r` is not built; the R
+stages use the image's R. A separate build stage copies the repository and runs
+its checks and every R stage's `--help` against the installed software, so a
+broken image fails rather than ships; only a marker file
+(`/opt/suz-env/CHECKS_PASSED`) from that stage reaches the image.
+
+```bash
+docker build --platform linux/amd64 \
+  -t itsiaguara/suz-nrvm:env-2026.12 -t itsiaguara/suz-nrvm:latest .
+```
+
+`--platform linux/amd64` matters: bioconda publishes linux-64 only, so an
+Apple-silicon Mac has to emulate. Expect a long first build and several GB,
+almost all of it the conda environments — `--build-arg ENVS="qc_align"` builds
+a subset. `--build-arg CRAN_DATE=YYYY-MM-DD` and `--build-arg BIOC_VERSION=3.xx`
+change the R pins. The image records what resolved in
+`/opt/suz-env/R_packages.lock.tsv` and `/opt/suz-env/envs/*.lock.yml`.
 
 Inside the container everything works exactly as on a host — the stages
 activate their own environments. CIRI2 and CIRI-AS are not redistributable
@@ -308,7 +319,7 @@ notes. In summary:
 suz-nrvm-hypertrophy2026/
 ├── README.md                     this file
 ├── suz_pipeline.bash             orchestrator
-├── Dockerfile                    one image: rocker R + five conda tool environments
+├── Dockerfile                    the environment image: rocker R + five conda environments
 ├── docs/
 │   ├── CHANGES_FROM_ORIGINALS.md every change to the original scripts
 │   └── OPEN_ISSUES.md            what is unresolved

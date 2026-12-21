@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# One image for the whole pipeline: R from rocker, the command-line tools from
-# conda.
+# The pipeline's software environment, and nothing else. The image holds no
+# code from this repository: mount your clone at run time.
 #
 #   R and its packages   rocker/r-ver (Ubuntu), packages installed by
 #                        envs/install_r_packages.R. CRAN binaries come from a
@@ -11,33 +11,41 @@
 #   Tools                conda (copied from the official condaforge/miniforge3
 #                        image), with the five environments in envs/*.yml:
 #                        env_qc_align, env_feelnc, env_mirge, env_intarna,
-#                        env_circrna.
-#                        The bash stages activate them through
+#                        env_circrna. The bash stages activate them through
 #                        scripts/bash/_activate_env.sh, which needs the `conda`
 #                        binary. Most of these tools exist only on bioconda.
 #
 # env_r (envs/environment_r.yml) is not built here: it is the conda route to
 # the same R packages for hosts without Docker.
 #
-# Build (always target linux/amd64 - bioconda publishes linux-64, so an ARM
-# host such as an Apple-silicon Mac must emulate):
+# Three stages:
+#   env     everything that is installed. The final image is this stage.
+#   check   env + a copy of the repository, to run the repository's checks
+#           against the installed software. Only a marker file leaves it.
+#   final   env + /opt/suz-env/CHECKS_PASSED. Built by default.
+# What the image carries besides the software: envs/*.yml, the lock files
+# (envs/*.lock.yml, R_packages.lock.tsv) and the marker, all in /opt/suz-env/.
 #
-#     docker build --platform linux/amd64 -t suz-nrvm:latest .
+# Build (always target linux/amd64 - bioconda publishes linux-64, so an ARM
+# host such as an Apple-silicon Mac must emulate). Tags name the environment
+# version, not a commit, since the image holds no code:
+#
+#     docker build --platform linux/amd64 \
+#       -t itsiaguara/suz-nrvm:env-2026.12 -t itsiaguara/suz-nrvm:latest .
 #
 # Expect a long first build (Bioconductor packages compile from source) and an
 # image of several GB. To build a subset of the conda environments:
 #
-#     docker build --platform linux/amd64 --build-arg ENVS="qc_align" \
-#                  -t suz-nrvm:qc .
+#     docker build --platform linux/amd64 --build-arg ENVS="qc_align" -t suz-nrvm:qc .
 #
-# Run, mounting your data and writing results back to the host as yourself:
+# Run from the root of your clone, which is mounted at /work:
 #
 #     docker run --rm -it --platform linux/amd64 \
 #       --user "$(id -u):$(id -g)" \
+#       -v "$PWD:/work" \
 #       -v /path/to/fastq:/data/fastq:ro \
 #       -v /path/to/references:/data/references:ro \
-#       -v "$PWD/results:/opt/suz/results" \
-#       suz-nrvm:latest bash
+#       itsiaguara/suz-nrvm:latest bash
 #
 # Then inside the container, exactly as on a host:
 #
@@ -57,12 +65,13 @@ ARG CONDA_IMAGE=condaforge/miniforge3:26.9.4-2
 
 FROM ${CONDA_IMAGE} AS conda
 
-FROM ${R_IMAGE}
+FROM ${R_IMAGE} AS env
 
 LABEL org.opencontainers.image.title="suz-nrvm-hypertrophy2026" \
       org.opencontainers.image.description="Reproducibility pipeline for the NE-NRVM manuscript: mRNA, lncRNA, miRNA and circRNA integration in neonatal rat ventricular myocytes" \
       org.opencontainers.image.source="https://github.com/borgessbarbara/suz-nrvm-hypertrophy2026-v2" \
-      org.opencontainers.image.licenses="NOASSERTION"
+      org.opencontainers.image.licenses="NOASSERTION" \
+      org.opencontainers.image.version="env-2026.12"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
@@ -101,12 +110,12 @@ RUN echo "options(repos = c(CRAN = 'https://p3m.dev/cran/__linux__/resolute/${CR
 
 # One step per layer, so a failure in a later step does not redo the earlier
 # ones. The package lists live in envs/install_r_packages.R.
-WORKDIR /opt/suz
-COPY envs/install_r_packages.R /opt/suz/envs/install_r_packages.R
+WORKDIR /opt/suz-env
+COPY envs/install_r_packages.R /opt/suz-env/envs/install_r_packages.R
 RUN Rscript envs/install_r_packages.R biocmanager
 RUN Rscript envs/install_r_packages.R cran && rm -rf /tmp/Rtmp* /tmp/downloaded_packages
 RUN Rscript envs/install_r_packages.R bioc && rm -rf /tmp/Rtmp* /tmp/downloaded_packages
-RUN R_LOCK_FILE=/opt/suz/envs/R_packages.lock.tsv Rscript envs/install_r_packages.R check
+RUN R_LOCK_FILE=/opt/suz-env/R_packages.lock.tsv Rscript envs/install_r_packages.R check
 
 # --- conda -------------------------------------------------------------------
 # Copied from the official miniforge image rather than installed by script.
@@ -124,9 +133,9 @@ RUN echo ". /opt/conda/etc/profile.d/conda.sh" >> /etc/bash.bashrc
 RUN conda config --system --set channel_priority strict \
     && conda config --system --set always_yes true
 
-# Copied and built before the rest of the repository, so editing a stage script
-# does not invalidate the (very expensive) environment layers.
-COPY envs/*.yml /opt/suz/envs/
+# Only the environment files are copied, so editing a stage script never
+# invalidates the (very expensive) environment layers.
+COPY envs/*.yml /opt/suz-env/envs/
 
 # env_feelnc only solves with flexible channel priority (envs/environment_feelnc.yml).
 ARG ENVS="qc_align feelnc mirge intarna circrna"
@@ -161,8 +170,26 @@ RUN if echo " ${ENVS} " | grep -q ' circrna '; then \
     fi
 ENV CLEAR_SRC=/opt/CLEAR
 
-# --- the pipeline itself -----------------------------------------------------
-COPY . /opt/suz
+# Record what actually resolved, so the image carries its own version manifest.
+RUN . /opt/conda/etc/profile.d/conda.sh \
+    && for e in ${ENVS}; do \
+           conda env export --no-builds -n "env_${e}" \
+             > "/opt/suz-env/envs/environment_${e}.lock.yml"; \
+       done \
+    && echo "lock files written to /opt/suz-env/ (envs/*.lock.yml, R_packages.lock.tsv)"
+
+# /work is where the clone is mounted. World-writable so `docker run --user
+# $(id -u)` works even without a mount.
+RUN mkdir -p /work && chmod 0777 /work
+
+# =============================================================================
+# check: run the repository's checks against the installed software. The
+# repository copy stays in this stage; only the marker file reaches the image.
+# =============================================================================
+FROM env AS check
+ARG ENVS="qc_align feelnc mirge intarna circrna"
+COPY . /opt/suz-check
+WORKDIR /opt/suz-check
 
 # Fail the build rather than ship a broken image: the repository's own checks,
 # a binary-presence check inside every conda environment that was built, and
@@ -172,23 +199,19 @@ RUN for f in scripts/bash/*.sh scripts/checks/*.sh scripts/commands/*.sh suz_pip
        done \
     && bash scripts/checks/check_biomart_pinning.sh \
     && bash scripts/checks/check_hardcoded_paths.sh \
-    && bash scripts/commands/create_envs.sh --verify-only \
+    && bash scripts/commands/create_envs.sh --verify-only --no-lock \
          --only "$(echo ${ENVS} | tr ' ' ',')" \
     && Rscript scripts/checks/check_io_graph.R \
     && for f in scripts/R/[0-9]*.R; do \
            Rscript "$f" --help > /dev/null || { echo "FAIL $f --help"; exit 1; }; \
-       done
-
-# Record what actually resolved, so the image carries its own version manifest.
-RUN . /opt/conda/etc/profile.d/conda.sh \
-    && for e in ${ENVS}; do \
-           conda env export --no-builds -n "env_${e}" \
-             > "/opt/suz/envs/environment_${e}.lock.yml"; \
        done \
-    && echo "lock files written to /opt/suz/envs/ (conda *.lock.yml, R_packages.lock.tsv)"
+    && { echo "checks passed $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo "environments: ${ENVS}"; } \
+         > /tmp/CHECKS_PASSED
 
-# results/ is the only path the pipeline writes to by default. Pre-create it
-# world-writable so `docker run --user $(id -u)` works without a bind mount.
-RUN mkdir -p /opt/suz/results && chmod 0777 /opt/suz/results
-
+# =============================================================================
+# final: the environment, plus proof that the checks ran.
+# =============================================================================
+FROM env AS final
+COPY --from=check /tmp/CHECKS_PASSED /opt/suz-env/CHECKS_PASSED
+WORKDIR /work
 CMD ["bash"]

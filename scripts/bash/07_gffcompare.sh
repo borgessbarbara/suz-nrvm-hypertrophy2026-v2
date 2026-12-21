@@ -2,8 +2,13 @@
 # Stage 07 - annotate the reconstructed transcriptome (gffcompare).
 #
 # Compares the merged StringTie GTF against the reference annotation, assigning
-# a class code to every transcript. Produces merged.annotated.gtf and the
-# .tmap table that stage 09b and R01 both read.
+# a class code to every transcript. Produces merged.annotated.gtf (read by
+# stages 08, 09, 09d and 09e) and merged.tmap / merged.refmap (the tmap is
+# read by R01).
+#
+# gffcompare names the tmap after its input (<prefix>.<input name>.tmap) and,
+# depending on the version, writes it beside the input rather than beside the
+# prefix. This stage moves both maps to fixed names in GFFCOMPARE_OUTPUT.
 #
 # Usage:  bash scripts/bash/07_gffcompare.sh
 # Env:    STRINGTIE_MERGED, GTF_FILE, GFFCOMPARE_OUTPUT, ENSEMBL_RELEASE
@@ -12,68 +17,51 @@
 
 set -euo pipefail
 
-# Source conda activation helper
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
-
-# Configuration (from environment or defaults)
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_references.sh"
-STRINGTIE_MERGED="${STRINGTIE_MERGED:-results/06_stringtie_assembly/merged.gtf}"
-GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-results/07_gffcompare}"
+source "$SCRIPT_DIR/_samples.sh"
 
-# Ensure output directory exists
+STRINGTIE_MERGED="${STRINGTIE_MERGED:-${RESULTS_DIR:-results}/06_stringtie_assembly/merged.gtf}"
+GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-${RESULTS_DIR:-results}/07_gffcompare}"
+
+require_files "$GTF_FILE" "$STRINGTIE_MERGED"
+
 mkdir -p "$GFFCOMPARE_OUTPUT"
+echo "[INFO] Stage 07: gffcompare"
+echo "[INFO]   reference GTF : $GTF_FILE"
+echo "[INFO]   input         : $STRINGTIE_MERGED"
+echo "[INFO]   output        : $GFFCOMPARE_OUTPUT"
 
-echo "[INFO] gffcompare Stage 07: Annotate Reconstructed Transcriptome"
-echo "[INFO] Reference GTF: $GTF_FILE"
-echo "[INFO] Merged StringTie GTF: $STRINGTIE_MERGED"
-echo "[INFO] Output directory: $GFFCOMPARE_OUTPUT"
-echo ""
-
-# Check if input files exist
-if [ ! -f "$GTF_FILE" ]; then
-  echo "[ERROR] Reference GTF not found: $GTF_FILE" >&2
-  exit 1
-fi
-
-if [ ! -f "$STRINGTIE_MERGED" ]; then
-  echo "[ERROR] Merged StringTie GTF not found: $STRINGTIE_MERGED" >&2
-  echo "[ERROR] Did stage 06 (StringTie) complete successfully?" >&2
-  exit 1
-fi
-
-# Run gffcompare
-echo "[INFO] Running gffcompare..."
+# Remove maps from an earlier run so a stale file cannot be picked up below.
+MERGED_BASE="$(basename "$STRINGTIE_MERGED")"
+for ext in tmap refmap; do
+  rm -f "$GFFCOMPARE_OUTPUT/merged.$ext" \
+        "$GFFCOMPARE_OUTPUT/merged.$MERGED_BASE.$ext" \
+        "$(dirname "$STRINGTIE_MERGED")/merged.$MERGED_BASE.$ext"
+done
 
 gffcompare \
   -r "$GTF_FILE" \
   -o "$GFFCOMPARE_OUTPUT/merged" \
   "$STRINGTIE_MERGED"
 
-# The main output is merged.annotated.gtf which has class_code assignments
+# Move <prefix>.<input name>.{tmap,refmap} to merged.{tmap,refmap}.
+for ext in tmap refmap; do
+  found=""
+  for cand in "$GFFCOMPARE_OUTPUT/merged.$MERGED_BASE.$ext" \
+              "$(dirname "$STRINGTIE_MERGED")/merged.$MERGED_BASE.$ext"; do
+    if [ -f "$cand" ]; then found="$cand"; break; fi
+  done
+  [ -n "$found" ] || { echo "[ERROR] gffcompare wrote no .$ext for $MERGED_BASE" >&2; exit 1; }
+  mv "$found" "$GFFCOMPARE_OUTPUT/merged.$ext"
+done
+
 ANNOTATED_GTF="$GFFCOMPARE_OUTPUT/merged.annotated.gtf"
+require_files "$ANNOTATED_GTF" "$GFFCOMPARE_OUTPUT/merged.tmap"
 
-if [ -f "$ANNOTATED_GTF" ]; then
-  echo "[INFO] Annotated GTF created: $ANNOTATED_GTF"
-  echo "[INFO]"
-  echo "[INFO] Transcript class codes:"
-  echo "[INFO]   = : exact match to reference"
-  echo "[INFO]   c : contained in reference"
-  echo "[INFO]   j : novel isoform"
-  echo "[INFO]   u : intergenic (novel)"
-  echo "[INFO]   x : overlapping (antisense/other strand)"
-  echo "[INFO]   i : intronic"
-  echo "[INFO]   o : other"
-  echo "[INFO]   p : pseudo-isoform (dup fragments)"
-  echo "[INFO]"
-
-  # Summary: count novel transcripts (class code 'u')
-  NOVEL_COUNT=$(grep 'class_code "u"' "$ANNOTATED_GTF" | wc -l)
-  echo "[INFO] Novel intergenic transcripts (class u): $NOVEL_COUNT"
-else
-  echo "[WARNING] Annotated GTF not found at expected location: $ANNOTATED_GTF"
-fi
-
-echo "[INFO] gffcompare Stage 07 complete"
-echo "[INFO] All outputs saved to: $GFFCOMPARE_OUTPUT"
+NOVEL_COUNT=$(awk -F'\t' '$3=="transcript" && /class_code "u"/' "$ANNOTATED_GTF" | wc -l)
+echo "[INFO] novel intergenic transcripts (class u): $NOVEL_COUNT"
+echo "[INFO] Stage 07 complete."
+echo "[INFO]   $ANNOTATED_GTF"
+echo "[INFO]   $GFFCOMPARE_OUTPUT/merged.tmap"

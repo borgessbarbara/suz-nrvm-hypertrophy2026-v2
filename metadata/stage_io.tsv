@@ -136,7 +136,7 @@ stage	direction	filename	note
 bash11	out	miR.Counts_6h_all8.csv	miRge3.0 miR.Counts.csv for the eight 6 h libraries; read by R03
 bash11	out	miR.Counts_24h_all8.csv	miRge3.0 miR.Counts.csv for the eight 24 h libraries; read by R03
 bash07	out	merged.annotated.gtf	gffcompare
-bash07	out	CNE_6_24_HISAT2.tmap	gffcompare
+bash07	out	merged.tmap	gffcompare; R01 still looks for CNE_6_24_HISAT2.tmap (fixed in the lncRNA step)
 bash09	out	lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt	FEELnc classifier
 bash09d	out	CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf
 bash09e	out	filtered_merged_CNE_6_24_HISAT2.annotated.gtf

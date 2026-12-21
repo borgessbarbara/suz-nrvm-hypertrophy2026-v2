@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Long-RNA sample list, read from the sample sheet. Sourced by stages 01-05.
+# Long-RNA sample list, read from the sample sheet. Sourced by stages 01-06.
 #
-# Sets SAMPLE_SHEET (default metadata/longRNA_samples.tsv) and LONGRNA_IDS
-# (every sample_id in the sheet, in sheet order).
+# Sets SAMPLE_SHEET (default metadata/longRNA_samples.tsv), LONGRNA_IDS
+# (every sample_id in the sheet, in sheet order) and LONGRNA_KEEP_IDS (the
+# samples with include_final_analysis = yes, in sheet order). Stages 01-05 run
+# on LONGRNA_IDS; stage 06 onward uses LONGRNA_KEEP_IDS.
 #
 # fastq_path <sample_id> <1|2> prints the path of that read file. With
 # FASTQ_DIR set, the file name from the sheet is looked up in FASTQ_DIR;
@@ -31,6 +33,18 @@ _bad_layout=$(awk -F'\t' -v c="$_C_LAYOUT" -v i="$_C_ID" 'NR>1 && $c!="paired-en
 
 mapfile -t LONGRNA_IDS < <(awk -F'\t' -v c="$_C_ID" 'NR>1 && $c!="" {print $c}' "$SAMPLE_SHEET")
 [ "${#LONGRNA_IDS[@]}" -gt 0 ] || { echo "[ERROR] no samples in $SAMPLE_SHEET" >&2; exit 1; }
+
+_C_KEEP=$(_sheet_col include_final_analysis)
+LONGRNA_KEEP_IDS=()
+if [ -n "$_C_KEEP" ]; then
+  mapfile -t LONGRNA_KEEP_IDS < <(awk -F'\t' -v c="$_C_ID" -v k="$_C_KEEP" 'NR>1 && $c!="" && $k=="yes" {print $c}' "$SAMPLE_SHEET")
+fi
+
+# require_keep_ids : stop if the sheet marks no sample include_final_analysis = yes.
+require_keep_ids() {
+  [ -n "$_C_KEEP" ] || { echo "[ERROR] $SAMPLE_SHEET lacks the include_final_analysis column" >&2; exit 1; }
+  [ "${#LONGRNA_KEEP_IDS[@]}" -gt 0 ] || { echo "[ERROR] no sample in $SAMPLE_SHEET has include_final_analysis = yes" >&2; exit 1; }
+}
 
 fastq_path() {
   local col; [ "$2" = 1 ] && col="$_C_FQ1" || col="$_C_FQ2"

@@ -281,6 +281,19 @@ count; both are carried.
 **Changed:** `STRINGTIE_EXTRA` added, defaulting to **empty** — plain
 reference-guided assembly, which is what the Methods describe.
 
+**Changed — assembly and merge use the 12 kept samples.** The stage reads
+`metadata/longRNA_samples.tsv` and assembles only the samples with
+`include_final_analysis = yes`; SQ3_ln, SQ4_ln, SQ5_ln and SQ6_ln are left
+out, so no transcript enters the catalogue on the excluded libraries' evidence
+alone. A missing BAM stops the stage. The list of GTFs merged is kept as
+`06_stringtie_assembly/merge_list.txt`. Decision: B. Borges, 21 Dec 2026.
+
+This departs from every merge recorded in `bash_scripts.txt`, which included
+libraries that were later excluded (SQ3/SQ4 at `:138` and `:158`;
+SQ3/SQ4/SQ6 at `:190`). The GRCr8 merge itself was not recorded. Expect the
+novel-transcript set to differ from the old run for this reason as well as
+the release change.
+
 **The GRCr8 StringTie invocation was never recorded.** Every StringTie command
 in `bash_scripts.txt` is rn7-era (`mRatBN7.2.ensembl.gtf` or `.112.gtf`). Among
 those, `--conservative` appears in five (`:107`, `:109`, `:152`, `:154`,
@@ -297,8 +310,12 @@ the default here. See [`OPEN_ISSUES.md`](OPEN_ISSUES.md) §3.4.
 
 ## Stages 07-08 — gffcompare, gffread
 
-**Changed:** headers only. gffcompare `-r <reference>` then the `.tmap`;
-gffread extracts all transcripts plus the novel intergenic subset
+**Changed:** gffcompare `-r <reference>`, as before. The tmap and refmap
+are moved to fixed names, `07_gffcompare/merged.tmap` and `merged.refmap`
+(gffcompare names them after the input and, depending on version, writes
+them beside it). R01 still looks for `CNE_6_24_HISAT2.tmap`; that is fixed
+with the lncRNA stages. Stages 06-08 now write under `${RESULTS_DIR}`. gffread
+extracts all transcripts plus the novel intergenic subset
 (`class_code "u"`). Both match `:149`, `:182`, `:185`, `:188` and the Methods.
 
 ## Stage 09 — `09_feelnc_classify.sh`

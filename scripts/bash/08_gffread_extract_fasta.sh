@@ -18,8 +18,8 @@ source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
 # Configuration (from environment or defaults)
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_references.sh"
-GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-results/07_gffcompare}"
-FASTA_OUTPUT="${FASTA_OUTPUT:-results/08_gffread_fasta}"
+GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-${RESULTS_DIR:-results}/07_gffcompare}"
+FASTA_OUTPUT="${FASTA_OUTPUT:-${RESULTS_DIR:-results}/08_gffread_fasta}"
 
 # Ensure output directory exists
 mkdir -p "$FASTA_OUTPUT"
@@ -58,7 +58,7 @@ echo "[INFO] Extracting novel intergenic transcripts only..."
 
 # Create a temporary GTF with only novel transcripts (class_code "u")
 NOVEL_GTF=$(mktemp --suffix=.gtf)
-trap "rm -f $NOVEL_GTF" EXIT
+trap 'rm -f "$NOVEL_GTF"' EXIT
 
 grep 'class_code "u"' "$ANNOTATED_GTF" > "$NOVEL_GTF" || true
 

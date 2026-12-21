@@ -200,8 +200,8 @@ script's header. Nothing has a path baked in.
 | 03 | `03_qc_trimmed.sh` | qc_align | FastQC on trimmed reads |
 | 04 | `04_align_hisat2.sh` | qc_align | HISAT2 index (rebuilt if the genome changes) + alignment (`--dta-cufflinks`) |
 | 05 | `05_sort_index_bam.sh` | qc_align | samtools sort and index |
-| 06 | `06_stringtie_assemble_merge.sh` | qc_align | StringTie per sample, then `--merge` |
-| 07 | `07_gffcompare.sh` | qc_align | class codes and the `.tmap` |
+| 06 | `06_stringtie_assemble_merge.sh` | qc_align | StringTie per sample, then `--merge`, on the 12 samples with `include_final_analysis = yes` |
+| 07 | `07_gffcompare.sh` | qc_align | class codes, `merged.annotated.gtf` and `merged.tmap` |
 | 08 | `08_gffread_extract_fasta.sh` | qc_align | transcript FASTAs |
 | 09 | `09_feelnc_classify.sh` | qc_align | FEELnc filter → codpot → classifier |
 | 09b | `09b_feelnc_split_exon_gtfs.sh` | qc_align | the `exons/` layout — **RECONSTRUCTED** |

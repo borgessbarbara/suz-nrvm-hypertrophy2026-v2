@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Stage 06 - transcript assembly and merge (StringTie).
 #
-# Phase 1 assembles each BAM in reference-guided mode (-G); phase 2 merges all
+# Phase 1 assembles each BAM in reference-guided mode (-G); phase 2 merges the
 # per-sample GTFs into one reconstructed transcriptome.
+#
+# Only the samples with include_final_analysis = yes in the sample sheet are
+# assembled and merged (12 of 16), so the transcript catalogue that FEELnc
+# classifies and Salmon quantifies contains nothing supported only by the
+# excluded libraries. Stages 01-05 still process all 16.
 #
 # STRINGTIE_EXTRA passes additional flags to phase 1 and defaults to empty,
 # which is plain guided assembly as the manuscript Methods describe it. The
@@ -12,89 +17,55 @@
 #
 # Usage:  bash scripts/bash/06_stringtie_assemble_merge.sh
 #         STRINGTIE_EXTRA="--conservative" bash scripts/bash/06_stringtie_assemble_merge.sh
-# Env:    BAM_OUTPUT, GTF_FILE, STRINGTIE_OUTPUT, STRINGTIE_MERGED,
+# Env:    SAMPLE_SHEET, BAM_OUTPUT, GTF_FILE, STRINGTIE_OUTPUT, STRINGTIE_MERGED,
 #         STRINGTIE_EXTRA, THREADS, ENSEMBL_RELEASE
 #
 # Next: 07_gffcompare.sh
 
 set -euo pipefail
 
-# Source conda activation helper
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
-
-# Configuration (from environment or defaults)
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_references.sh"
-BAM_OUTPUT="${BAM_OUTPUT:-results/05_hisat2_bam}"
+source "$SCRIPT_DIR/_samples.sh"
+
 THREADS="${THREADS:-8}"
-STRINGTIE_OUTPUT="${STRINGTIE_OUTPUT:-results/06_stringtie_assembly}"
-STRINGTIE_MERGED="${STRINGTIE_MERGED:-results/06_stringtie_assembly/merged.gtf}"
+BAM_OUTPUT="${BAM_OUTPUT:-${RESULTS_DIR:-results}/05_hisat2_bam}"
+STRINGTIE_OUTPUT="${STRINGTIE_OUTPUT:-${RESULTS_DIR:-results}/06_stringtie_assembly}"
+STRINGTIE_MERGED="${STRINGTIE_MERGED:-$STRINGTIE_OUTPUT/merged.gtf}"
 STRINGTIE_EXTRA="${STRINGTIE_EXTRA:-}"
 read -r -a STRINGTIE_EXTRA_ARR <<< "$STRINGTIE_EXTRA"
 
-# Ensure output directory exists
-mkdir -p "$STRINGTIE_OUTPUT"
+require_keep_ids
+require_files "$GTF_FILE"
+for id in "${LONGRNA_KEEP_IDS[@]}"; do
+  require_files "$BAM_OUTPUT/${id}.bam"
+done
 
-echo "[INFO] StringTie Stage 06: Transcript Assembly and Merge"
-echo "[INFO] Reference GTF: $GTF_FILE"
-echo "[INFO] BAM input: $BAM_OUTPUT"
-echo "[INFO] Output directory: $STRINGTIE_OUTPUT"
-echo "[INFO] Threads: $THREADS"
-echo "[INFO] Extra assembly flags: ${STRINGTIE_EXTRA:-<none>}"
-echo ""
+mkdir -p "$STRINGTIE_OUTPUT" "$(dirname "$STRINGTIE_MERGED")"
+echo "[INFO] Stage 06: StringTie assembly and merge of ${#LONGRNA_KEEP_IDS[@]} of ${#LONGRNA_IDS[@]} samples (include_final_analysis = yes)"
+echo "[INFO]   samples       : ${LONGRNA_KEEP_IDS[*]}"
+echo "[INFO]   reference GTF : $GTF_FILE"
+echo "[INFO]   input         : $BAM_OUTPUT"
+echo "[INFO]   output        : $STRINGTIE_OUTPUT"
+echo "[INFO]   extra flags   : ${STRINGTIE_EXTRA:-<none>}"
 
-# Check if GTF exists
-if [ ! -f "$GTF_FILE" ]; then
-  echo "[ERROR] GTF file not found: $GTF_FILE" >&2
-  echo "[ERROR] Run 00_download_references.sh first or provide --gtf flag" >&2
-  exit 1
-fi
-
-# Find all BAM files
-BAM_FILES=$(find "$BAM_OUTPUT" -maxdepth 1 -name "*.bam" 2>/dev/null | sort)
-
-if [ -z "$BAM_FILES" ]; then
-  echo "[ERROR] No BAM files found in $BAM_OUTPUT" >&2
-  echo "[ERROR] Did stage 05 (samtools) complete successfully?" >&2
-  exit 1
-fi
-
-FILE_COUNT=$(echo "$BAM_FILES" | wc -l)
-echo "[INFO] Found $FILE_COUNT BAM file(s) to process"
-echo ""
-
-# Phase 1: Assemble transcripts per sample (guided mode)
-echo "[INFO] Phase 1: Per-sample transcript assembly..."
-declare -a GTF_LIST
-for bam_file in $BAM_FILES; do
-  sample_name=$(basename "$bam_file" .bam)
-  output_gtf="$STRINGTIE_OUTPUT/${sample_name}.gtf"
-
-  echo "[INFO] Assembling $sample_name..."
-
+# Phase 1: per-sample guided assembly
+GTF_MERGE_LIST="$STRINGTIE_OUTPUT/merge_list.txt"
+: > "$GTF_MERGE_LIST"
+for id in "${LONGRNA_KEEP_IDS[@]}"; do
+  echo "[INFO] assembling $id"
   stringtie \
     -p "$THREADS" \
     -G "$GTF_FILE" \
     ${STRINGTIE_EXTRA_ARR[@]+"${STRINGTIE_EXTRA_ARR[@]}"} \
-    -o "$output_gtf" \
-    "$bam_file"
-
-  GTF_LIST+=("$output_gtf")
+    -o "$STRINGTIE_OUTPUT/${id}.gtf" \
+    "$BAM_OUTPUT/${id}.bam"
+  echo "$STRINGTIE_OUTPUT/${id}.gtf" >> "$GTF_MERGE_LIST"
 done
 
-echo "[INFO] Per-sample assembly complete"
-echo ""
-
-# Phase 2: Merge all sample GTFs into a single reference transcriptome
-echo "[INFO] Phase 2: Merging all sample GTFs..."
-
-# Create a temporary file with list of GTF files
-GTF_MERGE_LIST=$(mktemp)
-trap "rm -f $GTF_MERGE_LIST" EXIT
-
-printf '%s\n' "${GTF_LIST[@]}" > "$GTF_MERGE_LIST"
-
+# Phase 2: merge the per-sample GTFs listed above (this run's only)
+echo "[INFO] merging ${#LONGRNA_KEEP_IDS[@]} GTFs (list: $GTF_MERGE_LIST)"
 stringtie \
   --merge \
   -G "$GTF_FILE" \
@@ -102,5 +73,5 @@ stringtie \
   -o "$STRINGTIE_MERGED" \
   "$GTF_MERGE_LIST"
 
-echo "[INFO] Merged GTF saved to: $STRINGTIE_MERGED"
-echo "[INFO] StringTie Stage 06 complete"
+require_files "$STRINGTIE_MERGED"
+echo "[INFO] Stage 06 complete. Merged GTF: $STRINGTIE_MERGED"

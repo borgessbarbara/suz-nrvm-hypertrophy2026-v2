@@ -487,8 +487,34 @@ different quantifications. Stage 10 now builds a gentrome (transcripts +
 genome) with a decoy list, same `--decoys` and `-k 31`. `BUILD_DECOY=0`
 restores the old behaviour and warns.
 
-Quantification at `:286-288` uses `-l A -p 8 --validateMappings`, and Salmon
-v1.10.3 is named at `:280`; both agree with the Methods.
+Quantification at `:286-288` uses `-l A -p 8 --validateMappings`, which agrees
+with the Methods and is kept.
+
+**Changed — Salmon 2.8.0, not 1.10.3.** The original run used Salmon v1.10.3
+(`:280`). **Decision (B. Borges, 21 Dec 2026): keep 2.8.0**, the version pinned
+in `envs/environment_qc_align.yml`. The Methods must say 2.8.0. A 1.x index
+cannot be loaded by 2.x (the 2.7.0 release notes say every index built by an
+earlier Salmon is rejected), so the index is always built by stage 10. Quantifications from 2.8.0 will not
+be identical to the 1.10.3 run; the size of the difference is unknown until the
+re-run.
+
+**Changed — only the 12 kept samples are quantified** (B. Borges, 21 Dec 2026).
+The stage no longer globs `02_trimmed_fastq/`; it loops over `LONGRNA_KEEP_IDS`
+(`include_final_analysis = yes`) and reads
+`<sample_id>_1_trimmed.fastq.gz` / `_2_trimmed.fastq.gz` by fixed path. A
+missing file for any kept sample stops the stage before Salmon runs. SQ3_ln,
+SQ4_ln, SQ5_ln and SQ6_ln are never quantified. Output stays
+`10_salmon_quant/<sample_id>/quant.sf`.
+
+**Changed — the index is rebuilt when its input changes** (B. Borges, 21 Dec
+2026). An existing `salmon_index/` used to be reused whatever it was built
+from. Stage 10 now writes `salmon_index.fingerprint` (sha256 of
+`merged_transcripts.fasta` plus `BUILD_DECOY`) after a successful build and
+rebuilds when it differs or is missing. The genome FASTA is not part of the
+fingerprint.
+
+**Changed:** defaults under `${RESULTS_DIR:-results}`; the single-end branch is
+removed (every library is paired-end, and `_samples.sh` already enforces it).
 
 **Changed:** `REPO_ROOT` was used but never defined — the stage would have
 aborted under `set -u`.
@@ -707,6 +733,33 @@ they are is unrecorded — [`OPEN_ISSUES.md`](OPEN_ISSUES.md) §5.3.
 `include_final_analysis = no_excluded_from_final_DE`.
 
 The sample sheets describe 16 long-RNA libraries; 12 were analysed.
+
+**Changed — the sample table comes from the sample sheet** (B. Borges, 21 Dec
+2026). The original hard-coded the 12 labels and the treatment/time layout by
+position three times (once per DESeq2 block) and read
+`<dir>/<label>_quant/quant.sf`. R02 now builds the table once from the kept
+rows of `metadata/longRNA_samples.tsv`: label `<condition>_rep<replicate>`,
+treatment and time from the sheet, file `10_salmon_quant/<sample_id>/quant.sf`.
+Rows are ordered Ctrl6, NE6, Ctrl24, NE24, replicates ascending, which gives the
+original's labels and column order exactly (`Ctrl6_rep1 = H1_ln`,
+`Ctrl6_rep2 = SQ1_ln`, `Ctrl6_rep4 = SQ13_ln`, …). Factor levels are unchanged:
+treatment Control then NE, time 6h then 24h.
+
+**Changed — fixed input paths, all outputs in the out-dir** (B. Borges, 21 Dec
+2026). `--out-dir` defaults to `<in-dir>/R02_deseq2_mRNA_lncRNA`. The GTF is
+`<in-dir>/07_gffcompare/merged.annotated.gtf` (no recursive search; `--gtf`
+overrides), and the R01 tables are read from
+`<in-dir>/R01_transcriptome_metadata/hisat2_6_24_meta_ann.csv` and
+`…_meta_novel_lncRNA.csv` instead of the working directory. `--gtf` and
+`--salmon-dir` are now declared options. `tx2gene_fixed.tsv` is written to the
+out-dir; the KEGG intermediates (`KEGG_6h_vs_24h_Shared.txt` read back,
+`…_Shared_with_core_symbols.txt`, `…_long_format_SYMBOLS.txt`) are read from
+and written to `GSEA_results/`, where `compare_times()` writes the KEGG tables.
+
+**Fixed — tx2gene header read as data.** `tx2gene.tsv` and
+`tx2gene_fixed.tsv` are written with a header but were read back with
+`col_names = c(...)`, which turned the header into a data row. They are now
+read with their header.
 
 **Changed — one replicate numbering across every sheet.** Two incompatible
 schemes were in `metadata/` at once, and `fastq_manifest.tsv` disagreed with
@@ -1175,6 +1228,7 @@ one pass. "Follows" is what this repository does.
 | 18 | 02 | mRNA: padj < 0.05, \|log2FC\| ≥ 1 | agrees | as recorded | OK |
 | 19 | 02 | Pearson, \|rho\| ≥ 0.8, p < 0.05, VST | agrees | as recorded | OK |
 | 20 | all | N = 3 per condition | agrees — rep 1/2/4 everywhere | n = 3 | consistent; the excluded libraries are now named (SQ5_ln, SQ6_ln, SQ3_ln, SQ4_ln) |
+| 21 | 10 | Salmon v1.10.3 | v1.10.3 (`:280`) | **2.8.0**, by decision | decided (B. Borges, 21 Dec 2026); the Methods must say 2.8.0 |
 
 ### Parameters the Methods omit
 
@@ -1194,7 +1248,7 @@ these. All are carried in the corresponding stage.
 
 fastp `-f 10 -F 10 -3 --cut_tail_mean_quality 28 -q 30` (`:66`); HISAT2
 `--dta-cufflinks -S` (`:78-90`); Salmon quant `-l A --validateMappings`
-(`:241-288`) and v1.10.3 (`:280`); StringTie guided then merge then gffcompare;
+(`:241-288`); StringTie guided then merge then gffcompare;
 FEELnc maxwindow 100 000 (`:300`); miRge adapters
 `AGATCGGAAGAGCACACGTCT` / `GTTCAGAGTTCTACAGTCCGACGATC`; miRWalk score ≥ 0.95
 with 3'UTR/5'UTR/CDS and miRDB support; BWA-MEM `-T 19`

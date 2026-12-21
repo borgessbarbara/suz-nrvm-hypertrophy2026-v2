@@ -1,64 +1,95 @@
 #!/usr/bin/env bash
-# Stage 10 - transcript quantification (Salmon).
+# Stage 10 - transcript quantification (Salmon 2.8.0, pinned in
+# envs/environment_qc_align.yml).
 #
 # Builds a decoy-aware gentrome index (transcripts concatenated with the
 # genome, plus a decoy list naming the genome sequences) and quantifies each
-# sample with -l A --validateMappings.
+# kept sample (LONGRNA_KEEP_IDS: include_final_analysis = yes in
+# metadata/longRNA_samples.tsv) with -l A --validateMappings. The four excluded
+# libraries are never quantified. Every library is paired-end.
+#
+# Inputs (fixed paths; a missing file stops the stage):
+#   $FASTA_OUTPUT/merged_transcripts.fasta          stage 08
+#   $TRIM_OUTPUT/<sample_id>_1_trimmed.fastq.gz     stage 02
+#   $TRIM_OUTPUT/<sample_id>_2_trimmed.fastq.gz     stage 02
+#   $GENOME_FASTA                                   stage 00 (decoys)
+#
+# Outputs:
+#   $SALMON_OUTPUT/salmon_index/                    the index
+#   $SALMON_OUTPUT/salmon_index.fingerprint         what the index was built from
+#   $SALMON_OUTPUT/<sample_id>/quant.sf             one folder per kept sample
+#
+# The index is rebuilt whenever the fingerprint (sha256 of the transcriptome
+# FASTA plus the decoy mode) differs from the one stored beside it.
 #
 # BUILD_DECOY=0 builds a transcriptome-only index instead and warns; that does
 # not match the manuscript Methods.
 #
-# Env: TRANSCRIPTOME_FASTA, GENOME_FASTA, SALMON_OUTPUT, THREADS, BUILD_DECOY
+# Env: RESULTS_DIR, FASTA_OUTPUT, TRIM_OUTPUT, SALMON_OUTPUT, GENOME_FASTA,
+#      THREADS, BUILD_DECOY
 #
-# Next: 11_mirge3_run.sh
+# Next: Rscript scripts/R/02_deseq2_mRNA_lncRNA.R; 11_mirge3_run.sh
 
 set -euo pipefail
 
-# Source conda activation helper
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
-
-# Configuration (from environment or defaults)
-FASTA_OUTPUT="${FASTA_OUTPUT:-results/08_gffread_fasta}"
-TRIM_OUTPUT="${TRIM_OUTPUT:-results/02_trimmed_fastq}"
-THREADS="${THREADS:-8}"
-SALMON_OUTPUT="${SALMON_OUTPUT:-results/10_salmon_quant}"
-
-# Ensure output directory exists
-mkdir -p "$SALMON_OUTPUT"
-
-echo "[INFO] Salmon Stage 10: Index and Quantify Transcriptome"
-echo "[INFO] Transcriptome FASTA: $FASTA_OUTPUT/merged_transcripts.fasta"
-echo "[INFO] Trimmed reads: $TRIM_OUTPUT"
-echo "[INFO] Output directory: $SALMON_OUTPUT"
-echo "[INFO] Threads: $THREADS"
-echo ""
-
-# Check if transcriptome FASTA exists
-TRANSCRIPTOME_FASTA="$FASTA_OUTPUT/merged_transcripts.fasta"
-if [ ! -f "$TRANSCRIPTOME_FASTA" ]; then
-  echo "[ERROR] Transcriptome FASTA not found: $TRANSCRIPTOME_FASTA" >&2
-  echo "[ERROR] Did stage 08 (gffread) complete successfully?" >&2
-  exit 1
-fi
-
-# Build Salmon index if it doesn't exist.
-#
-SALMON_INDEX="$SALMON_OUTPUT/salmon_index"
+source "$SCRIPT_DIR/_samples.sh"
 source "$SCRIPT_DIR/_references.sh"
+
+FASTA_OUTPUT="${FASTA_OUTPUT:-${RESULTS_DIR:-results}/08_gffread_fasta}"
+TRIM_OUTPUT="${TRIM_OUTPUT:-${RESULTS_DIR:-results}/02_trimmed_fastq}"
+SALMON_OUTPUT="${SALMON_OUTPUT:-${RESULTS_DIR:-results}/10_salmon_quant}"
+THREADS="${THREADS:-8}"
 BUILD_DECOY="${BUILD_DECOY:-1}"
 
-if [ ! -d "$SALMON_INDEX" ]; then
-  if [ "$BUILD_DECOY" = "1" ]; then
-    if [ ! -f "$GENOME_FASTA" ]; then
-      echo "[ERROR] Genome FASTA not found: $GENOME_FASTA" >&2
-      echo "[ERROR] A decoy-aware index needs the genome. Run stage 00, pass" >&2
-      echo "[ERROR] GENOME_FASTA=..., or set BUILD_DECOY=0 to build a" >&2
-      echo "[ERROR] transcriptome-only index (NOT what the Methods describe)." >&2
-      exit 1
-    fi
+TRANSCRIPTOME_FASTA="$FASTA_OUTPUT/merged_transcripts.fasta"
+SALMON_INDEX="$SALMON_OUTPUT/salmon_index"
+INDEX_FINGERPRINT="$SALMON_OUTPUT/salmon_index.fingerprint"
 
+# --- inputs: check everything before doing any work --------------------------
+require_keep_ids
+need=("$TRANSCRIPTOME_FASTA")
+for id in "${LONGRNA_KEEP_IDS[@]}"; do
+  need+=("$TRIM_OUTPUT/${id}_1_trimmed.fastq.gz" "$TRIM_OUTPUT/${id}_2_trimmed.fastq.gz")
+done
+if [ "$BUILD_DECOY" = "1" ]; then
+  if [ ! -f "$GENOME_FASTA" ]; then
+    echo "[ERROR] Genome FASTA not found: $GENOME_FASTA" >&2
+    echo "[ERROR] A decoy-aware index needs the genome. Run stage 00, pass" >&2
+    echo "[ERROR] GENOME_FASTA=..., or set BUILD_DECOY=0 to build a" >&2
+    echo "[ERROR] transcriptome-only index (NOT what the Methods describe)." >&2
+    exit 1
+  fi
+fi
+require_files "${need[@]}"
+
+mkdir -p "$SALMON_OUTPUT"
+
+echo "[INFO] Stage 10: Salmon index and quantification"
+echo "[INFO]   salmon        : $(salmon --version 2>&1 | head -1)"
+echo "[INFO]   transcriptome : $TRANSCRIPTOME_FASTA"
+echo "[INFO]   trimmed reads : $TRIM_OUTPUT"
+echo "[INFO]   output        : $SALMON_OUTPUT"
+echo "[INFO]   samples       : ${#LONGRNA_KEEP_IDS[@]} of ${#LONGRNA_IDS[@]} (include_final_analysis = yes): ${LONGRNA_KEEP_IDS[*]}"
+echo "[INFO]   threads       : $THREADS"
+
+# --- index: rebuild when the transcriptome or the decoy mode changed ---------
+want_fp="transcriptome_sha256=$(sha256sum "$TRANSCRIPTOME_FASTA" | cut -d ' ' -f1)
+build_decoy=$BUILD_DECOY"
+have_fp=""
+[ -f "$INDEX_FINGERPRINT" ] && have_fp="$(cat "$INDEX_FINGERPRINT")"
+
+if [ -d "$SALMON_INDEX" ] && [ "$have_fp" = "$want_fp" ]; then
+  echo "[INFO] Salmon index matches the current transcriptome and decoy mode; reusing it"
+else
+  if [ -d "$SALMON_INDEX" ]; then
+    echo "[INFO] Salmon index is stale or has no fingerprint; rebuilding"
+    rm -rf "$SALMON_INDEX"
+  fi
+  rm -f "$INDEX_FINGERPRINT"
+
+  if [ "$BUILD_DECOY" = "1" ]; then
     echo "[INFO] Building decoy-aware (gentrome) Salmon index..."
     DECOY_DIR="$SALMON_OUTPUT/decoy"
     mkdir -p "$DECOY_DIR"
@@ -89,72 +120,22 @@ if [ ! -d "$SALMON_INDEX" ]; then
       -k 31
   fi
 
+  # written only after a successful build, so an interrupted build is redone
+  printf '%s\n' "$want_fp" > "$INDEX_FINGERPRINT"
   echo "[INFO] Salmon index built: $SALMON_INDEX"
-else
-  echo "[INFO] Salmon index already exists, skipping build"
 fi
 
-echo ""
-echo "[INFO] Quantifying samples with Salmon..."
-echo ""
+# --- quantification: kept samples only, paired-end ---------------------------
+for id in "${LONGRNA_KEEP_IDS[@]}"; do
+  echo "[INFO] Quantifying $id"
+  salmon quant \
+    -i "$SALMON_INDEX" \
+    -l A \
+    -1 "$TRIM_OUTPUT/${id}_1_trimmed.fastq.gz" \
+    -2 "$TRIM_OUTPUT/${id}_2_trimmed.fastq.gz" \
+    -p "$THREADS" \
+    --validateMappings \
+    -o "$SALMON_OUTPUT/$id"
+done
 
-# Find and quantify all samples (paired-end and single-end)
-declare -a PE_R1_FILES
-while IFS= read -r file; do
-  if [[ "$file" =~ _1_trimmed\.fastq ]]; then
-    PE_R1_FILES+=("$file")
-  fi
-done < <(find "$TRIM_OUTPUT" -maxdepth 1 -name "*_1_trimmed.fastq*" 2>/dev/null | sort)
-
-# Quantify paired-end samples
-if [ ${#PE_R1_FILES[@]} -gt 0 ]; then
-  echo "[INFO] Quantifying ${#PE_R1_FILES[@]} paired-end sample(s)..."
-  for r1_file in "${PE_R1_FILES[@]}"; do
-    r2_file="${r1_file/_1_trimmed/_2_trimmed}"
-
-    if [ ! -f "$r2_file" ]; then
-      echo "[WARNING] R2 file not found: $r2_file, skipping"
-      continue
-    fi
-
-    sample_name=$(basename "$r1_file" | sed 's/_1_trimmed.*//')
-    echo "[INFO] Quantifying $sample_name (paired-end)..."
-
-    salmon quant \
-      -i "$SALMON_INDEX" \
-      -l A \
-      -1 "$r1_file" \
-      -2 "$r2_file" \
-      -p "$THREADS" \
-      --validateMappings \
-      -o "$SALMON_OUTPUT/${sample_name}"
-  done
-fi
-
-# Find and quantify single-end samples (not in paired-end naming)
-declare -a SE_FILES
-while IFS= read -r file; do
-  if [[ ! "$file" =~ _[12]_trimmed\.fastq ]]; then
-    SE_FILES+=("$file")
-  fi
-done < <(find "$TRIM_OUTPUT" -maxdepth 1 -name "*_trimmed.fastq*" 2>/dev/null | sort)
-
-if [ ${#SE_FILES[@]} -gt 0 ]; then
-  echo "[INFO] Quantifying ${#SE_FILES[@]} single-end sample(s)..."
-  for se_file in "${SE_FILES[@]}"; do
-    sample_name=$(basename "$se_file" | sed 's/_trimmed.*//')
-    echo "[INFO] Quantifying $sample_name (single-end)..."
-
-    salmon quant \
-      -i "$SALMON_INDEX" \
-      -l A \
-      -r "$se_file" \
-      -p "$THREADS" \
-      --validateMappings \
-      -o "$SALMON_OUTPUT/${sample_name}"
-  done
-fi
-
-echo "[INFO] Salmon Stage 10 complete"
-echo "[INFO] Quantification results in: $SALMON_OUTPUT"
-echo "[INFO] Next: R analysis scripts will use these Salmon outputs via tximport"
+echo "[INFO] Stage 10 complete: ${#LONGRNA_KEEP_IDS[@]} samples in $SALMON_OUTPUT/<sample_id>/quant.sf"

@@ -6,7 +6,7 @@ Samtools	1.21	command-line	SAM/BAM conversion, sorting, indexing	bash 05	qc_alig
 StringTie	3.0.0	command-line	Transcript assembly and merge	bash 06	qc_align	manuscript methods	Reference-guided with -G <gtf>, then --merge. The GRCr8 invocation was never recorded; see docs/OPEN_ISSUES.md section 3.4.
 GffCompare	0.12.9	command-line	Annotate the reconstructed transcriptome against the reference	bash 07	qc_align	manuscript methods	Produces the .tmap consumed by R01.
 gffread	TO_FILL	command-line	GTF to transcript FASTA	bash 08	qc_align	bash_scripts.txt	Verify version.
-Salmon	1.10.3	command-line	Transcript quantification	bash 10	qc_align	manuscript methods
+Salmon	2.8.0	command-line	Transcript quantification	bash 10	qc_align	envs/environment_qc_align.yml	Decision B. Borges, 21 Dec 2026: keep 2.8.0. The original run used 1.10.3 (archive/raw_scripts_original/bash_scripts/bash_scripts.txt:280); the Methods must say 2.8.0.
 FEELnc	0.2	command-line/perl	lncRNA filtering, coding potential, classification	bash 09, 09b	feelnc	bash_scripts.txt (FEELnc_filter/codpot/classifier)	Classifier settings: -b transcript_biotype=protein_coding -b transcript_status=KNOWN --mode=intergenic. The exact codpot invocation was never recorded; see docs/OPEN_ISSUES.md section 4.2.
 gawk	TO_FILL	command-line	GNU awk 3-argument match()	bash 09e	qc_align	transcripts/filter_out_lncRNAs.sh:26	REQUIRED: the original uses gawk-only syntax. mawk and BSD awk fail silently or error.
 miRge3.0	3.0	command-line/python	miRNA identification and quantification	bash 11	mirge	miRge_scripts/miRge_3.txt	Run with -lib <path> -on rat -db mirbase. Only the 24 h command survives; see docs/OPEN_ISSUES.md section 5.1.

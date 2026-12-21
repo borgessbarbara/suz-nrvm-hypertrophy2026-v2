@@ -239,7 +239,7 @@ script's header. Nothing has a path baked in.
 | 09c | `09c_extract_transcript_ids.sh` | qc_align | transcript ID lists |
 | 09d | `09d_subset_merged_gtfs.sh` | qc_align | full gffcompare records for those IDs |
 | 09e | `09e_filter_out_lncRNAs.sh` | qc_align | lncRNA-depleted merged GTF — **needs gawk** |
-| 10 | `10_salmon_index_quant.sh` | qc_align | decoy-aware gentrome index, then quant |
+| 10 | `10_salmon_index_quant.sh` | qc_align | Salmon 2.8.0: decoy-aware gentrome index (rebuilt if the transcriptome FASTA changes), then quant of the 12 kept samples into `10_salmon_quant/<sample_id>/` |
 | 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, all 8 libraries per time point; needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
 | 12 | `12_intarna_run.sh` | intarna | 4 lncRNA–miRNA duplex runs |
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
@@ -380,8 +380,9 @@ script went.
 **Inputs resolve by basename, not by path.** `find_input()` in
 `scripts/R/lib/io.R` searches `--in-dir` recursively, then the working
 directory. Pass a full path and it goes through unchanged. Browser-download
-duplicates (`name(1).csv`) are rejected outright. Exception: R01 reads fixed
-paths under `--in-dir` and searches nothing.
+duplicates (`name(1).csv`) are rejected outright. Exceptions: R01 and R02 read
+fixed paths under `--in-dir` and search nothing. R02 takes its samples, labels
+and `quant.sf` paths from `metadata/longRNA_samples.tsv` (kept rows only).
 
 **Each stage owns its output directory.** `results/R<NN>_<stage>/`. No stage
 writes into another's. Every output directory gets a

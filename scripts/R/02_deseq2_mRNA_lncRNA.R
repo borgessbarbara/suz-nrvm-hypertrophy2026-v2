@@ -23,15 +23,19 @@ source(file.path(.here, "lib", "plotting.R"))
 .opt <- parse_args(OptionParser(
   option_list = list(
     make_option("--in-dir", type = "character", default = "results",
-                help = "root directory searched for inputs [default %default]"),
-    make_option("--out-dir", type = "character", default = "results/R02_deseq2_mRNA_lncRNA",
-                help = "output directory [default %default]"),
+                help = "pipeline results folder holding the stage 07, 10 and R01 outputs [default %default]"),
+    make_option("--out-dir", type = "character", default = NULL,
+                help = "output directory [default <in-dir>/R02_deseq2_mRNA_lncRNA]"),
+    make_option("--gtf", type = "character", default = NULL,
+                help = "merged annotated GTF [default <in-dir>/07_gffcompare/merged.annotated.gtf]"),
+    make_option("--salmon-dir", type = "character", default = NULL,
+                help = "Salmon output, one <sample_id>/quant.sf per sample [default <in-dir>/10_salmon_quant]"),
     make_option("--dpi", type = "integer", default = 600,
                 help = "raster figure resolution [default %default]")),
   description = "\nR02: Bulk mRNA and lncRNA DESeq2, temporal programmes, correlations, hubs and KEGG; the upstream engine for most figure stages\nPorted from Integrated_Bulk_v3_6_24h.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
-out_dir  <- ensure_out_dir(.opt$`out-dir`)
+out_dir  <- ensure_out_dir(.opt$`out-dir` %||% file.path(base_dir, "R02_deseq2_mRNA_lncRNA"))
 .suz_out_root <- out_dir
 png_dpi  <- .opt$dpi
 dpi_png  <- .opt$dpi
@@ -39,29 +43,87 @@ message("[R02] in-dir : ", base_dir)
 message("[R02] out-dir: ", out_dir)
 
 # --- inputs for this stage ---------------------------------------------------
-# --gtf and --salmon-dir; base_dir is reused below as the Salmon quant root.
-.extra <- commandArgs(trailingOnly = TRUE)
-.arg <- function(flag, default = NULL) {
-  i <- which(.extra == flag)
-  if (length(i) && length(.extra) > i[1]) return(.extra[i[1] + 1L])
-  d <- grep(paste0("^", flag, "="), .extra, value = TRUE)
-  if (length(d)) return(sub(paste0("^", flag, "="), "", d[1]))
-  default
+# Fixed paths under --in-dir; nothing is searched for, and a missing file stops
+# the stage. --gtf and --salmon-dir override the first two.
+#   07_gffcompare/merged.annotated.gtf
+#   10_salmon_quant/<sample_id>/quant.sf        (kept samples only)
+#   R01_transcriptome_metadata/hisat2_6_24_meta_ann.csv
+#   R01_transcriptome_metadata/hisat2_6_24_meta_novel_lncRNA.csv
+# plus the sample sheet metadata/longRNA_samples.tsv.
+in_file <- function(stage_dir, f) {
+  p <- file.path(base_dir, stage_dir, f)
+  if (!file.exists(p)) stop("input not found: ", p, call. = FALSE)
+  normalizePath(p, winslash = "/")
 }
-.suz_gtf <- .arg("--gtf", NULL)
-if (is.null(.suz_gtf)) {
-  .suz_gtf <- find_input(c("merged.annotated.gtf", "merged_CNE_6_24_HISAT2.annotated.gtf"),
-                         in_dir = base_dir, what = "merged annotated GTF")
+must_exist <- function(p) {
+  if (!file.exists(p)) stop("input not found: ", p, call. = FALSE)
+  normalizePath(p, winslash = "/")
 }
-.suz_salmon <- .arg("--salmon-dir", file.path(base_dir, "10_salmon_quant"))
+
+.suz_gtf <- if (!is.null(.opt$gtf)) must_exist(.opt$gtf) else
+              in_file("07_gffcompare", "merged.annotated.gtf")
+.suz_salmon <- .opt$`salmon-dir` %||% file.path(base_dir, "10_salmon_quant")
 if (!dir.exists(.suz_salmon)) {
   stop("Salmon quantification directory not found: ", .suz_salmon,
-       "
-Pass --salmon-dir <dir> (bash stage 10 writes results/10_salmon_quant).",
+       "\nPass --salmon-dir <dir> (bash stage 10 writes results/10_salmon_quant).",
        call. = FALSE)
 }
+.suz_salmon <- normalizePath(.suz_salmon, winslash = "/")
+r01_meta_ann   <- in_file("R01_transcriptome_metadata", "hisat2_6_24_meta_ann.csv")
+r01_meta_novel <- in_file("R01_transcriptome_metadata", "hisat2_6_24_meta_novel_lncRNA.csv")
+sample_sheet   <- must_exist(file.path(suz_repo_root(), "metadata", "longRNA_samples.tsv"))
 message("[R02] gtf        : ", .suz_gtf)
 message("[R02] salmon-dir : ", .suz_salmon)
+message("[R02] sample sheet: ", sample_sheet)
+
+# --- sample table, built once from the sample sheet ---------------------------
+# Kept rows (include_final_analysis == yes) only. Label = <condition>_rep<replicate>
+# (Ctrl6_rep1 ... NE24_rep4, the labels of the original), columns in the
+# original's order: Ctrl6, NE6, Ctrl24, NE24, replicates ascending. Factor
+# levels as in the original: treatment Control then NE, time 6h then 24h.
+build_sample_table <- function(sheet_path, salmon_dir) {
+  sh <- utils::read.delim(sheet_path, colClasses = "character", check.names = FALSE)
+  need <- c("sample_id", "condition", "time", "treatment", "replicate",
+            "include_final_analysis")
+  miss <- setdiff(need, names(sh))
+  if (length(miss)) stop("sample sheet lacks column(s): ", paste(miss, collapse = ", "),
+                         call. = FALSE)
+  sh <- sh[sh$include_final_analysis == "yes", , drop = FALSE]
+  cond_order <- c("Ctrl6", "NE6", "Ctrl24", "NE24")
+  if (!nrow(sh)) stop("no sample has include_final_analysis = yes", call. = FALSE)
+  if (!all(sh$condition %in% cond_order))
+    stop("unexpected condition(s) in the sample sheet: ",
+         paste(setdiff(sh$condition, cond_order), collapse = ", "), call. = FALSE)
+  if (!all(sh$treatment %in% c("Control", "NE")) || !all(sh$time %in% c("6h", "24h")))
+    stop("treatment must be Control/NE and time 6h/24h in the sample sheet", call. = FALSE)
+  sh <- sh[order(match(sh$condition, cond_order), as.integer(sh$replicate)), , drop = FALSE]
+  labels <- paste0(sh$condition, "_rep", sh$replicate)
+  if (anyDuplicated(labels)) stop("duplicate sample labels: ",
+                                  paste(labels[duplicated(labels)], collapse = ", "),
+                                  call. = FALSE)
+
+  tab <- data.frame(
+    sample    = labels,
+    treatment = factor(sh$treatment, levels = c("Control", "NE")),
+    time      = factor(sh$time, levels = c("6h", "24h"))
+  )
+  rownames(tab) <- labels
+  tab$group <- paste(tab$treatment, tab$time, sep = "_")
+
+  files <- file.path(salmon_dir, sh$sample_id, "quant.sf")
+  names(files) <- labels
+  if (!all(file.exists(files)))
+    stop("missing quant.sf:\n  ", paste(files[!file.exists(files)], collapse = "\n  "),
+         call. = FALSE)
+  message("[R02] samples    : ", paste0(labels, " = ", sh$sample_id, collapse = ", "))
+  list(samples = labels, table = tab, files = files)
+}
+sample_info <- build_sample_table(sample_sheet, .suz_salmon)
+
+write_input_manifest(c(list(gtf = .suz_gtf, meta_ann = r01_meta_ann,
+                            meta_novel = r01_meta_novel, sample_sheet = sample_sheet),
+                       as.list(sample_info$files)), out_dir)
+
 # The original used `base_dir` as the Salmon quant root; keep that meaning.
 base_dir <- .suz_salmon
 
@@ -96,30 +158,13 @@ if (!file.exists(tx2gene_file)) {
 
 # base_dir <- "C:/Users/sebau/OneDrive/Documentos/Tesis_Doc_SU-Z/Script_Analysis/salmon_quants_NE624/"
 
-samples <- c("Ctrl6_rep1","Ctrl6_rep2","Ctrl6_rep4",
-             "NE6_rep1","NE6_rep2","NE6_rep4",
-             "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-             "NE24_rep1","NE24_rep2","NE24_rep4")
+# Sample labels, colData and quant.sf paths come from the sample sheet
+# (build_sample_table(), top of this script).
+samples     <- sample_info$samples
+sampleTable <- sample_info$table
+files       <- sample_info$files
 
-sampleTable <- data.frame(
-  sample = samples,
-  treatment = factor(rep(c("Control","NE","Control","NE"), each=3)),
-  time = factor(rep(c("6h","24h"), each=6))
-)
-rownames(sampleTable) <- samples
-
-sampleTable$treatment <- relevel(sampleTable$treatment, "Control")
-sampleTable$time <- relevel(sampleTable$time, "6h")
-
-# 👉 Agregar esta línea:
-sampleTable$group <- paste(sampleTable$treatment, sampleTable$time, sep="_")
-
-
-files <- file.path(base_dir, paste0(samples, "_quant"), "quant.sf")
-names(files) <- samples
-if (!all(file.exists(files))) stop("Faltan archivos quant.sf")
-
-tx2gene <- read_tsv(tx2gene_file, col_names=c("transcript_id","gene_id"))
+tx2gene <- read_tsv(tx2gene_file, show_col_types = FALSE)
 txi <- tximport(files, type="salmon", tx2gene=tx2gene)
 
 # 3. Crear DESeq2 multifactorial
@@ -460,8 +505,7 @@ table(is.na(gtf_map$ref_gene_id))
 # TRUE  = transcritos realmente "novel"
 
 # tx2gene original (lo lees de tu archivo o usas el objeto si sigue en memoria)
-tx2gene <- readr::read_tsv(tx2gene_file,
-                           col_names = c("transcript_id", "gene_id"))
+tx2gene <- readr::read_tsv(tx2gene_file, show_col_types = FALSE)
 
 # Corregimos gene_id usando el mapa del GTF
 tx2gene_fixed <- tx2gene %>%
@@ -474,10 +518,10 @@ tx2gene_fixed <- tx2gene %>%
   dplyr::distinct()
 
 # Guardar el tx2gene corregido
-readr::write_tsv(tx2gene_fixed, "tx2gene_fixed.tsv")
+tx2gene_fixed_file <- file.path(out_dir, "tx2gene_fixed.tsv")
+readr::write_tsv(tx2gene_fixed, tx2gene_fixed_file)
 
-tx2gene_fixed <- readr::read_tsv("tx2gene_fixed.tsv",
-                                 col_names = c("transcript_id","gene_id"))
+tx2gene_fixed <- readr::read_tsv(tx2gene_fixed_file, show_col_types = FALSE)
 txi <- tximport(files, type = "salmon", tx2gene = tx2gene_fixed)
 
 
@@ -501,29 +545,14 @@ gtf_file <- .suz_gtf
 output_dir <- file.path(out_dir, "DESeq2_Multifactorial_Results_fixed")
 if (!dir.exists(output_dir)) dir.create(output_dir)
 
-samples <- c("Ctrl6_rep1","Ctrl6_rep2","Ctrl6_rep4",
-             "NE6_rep1","NE6_rep2","NE6_rep4",
-             "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-             "NE24_rep1","NE24_rep2","NE24_rep4")
-
-sampleTable <- data.frame(
-  sample    = samples,
-  treatment = factor(rep(c("Control","NE","Control","NE"), each = 3)),
-  time      = factor(rep(c("6h","24h"), each = 6))
-)
-rownames(sampleTable) <- samples
-
-sampleTable$treatment <- relevel(sampleTable$treatment, "Control")
-sampleTable$time      <- relevel(sampleTable$time, "6h")
-sampleTable$group     <- paste(sampleTable$treatment, sampleTable$time, sep = "_")
-
-files <- file.path(base_dir, paste0(samples, "_quant"), "quant.sf")
-names(files) <- samples
-if (!all(file.exists(files))) stop("Faltan archivos quant.sf")
+# Sample labels, colData and quant.sf paths come from the sample sheet
+# (build_sample_table(), top of this script).
+samples     <- sample_info$samples
+sampleTable <- sample_info$table
+files       <- sample_info$files
 
 # 2. tximport usando tx2gene_fixed
-tx2gene_fixed <- read_tsv("tx2gene_fixed.tsv",
-                          col_names = c("transcript_id","gene_id"))
+tx2gene_fixed <- read_tsv(tx2gene_fixed_file, show_col_types = FALSE)
 
 txi <- tximport(files, type = "salmon", tx2gene = tx2gene_fixed)
 
@@ -663,8 +692,8 @@ upset(updown_data,
       sets.x.label = "UP/DOWN per time")
 
 # 6. Cargar anotaciones curadas y armonizar columnas
-ann_all <- read.csv("hisat2_6_24_meta_ann.csv", stringsAsFactors = FALSE)
-ann_novel_raw <- read.csv("hisat2_6_24_meta_novel_lncRNA.csv", stringsAsFactors = FALSE)
+ann_all <- read.csv(r01_meta_ann, stringsAsFactors = FALSE)
+ann_novel_raw <- read.csv(r01_meta_novel, stringsAsFactors = FALSE)
 
 ann_all_clean <- ann_all %>%
   transmute(
@@ -2123,7 +2152,8 @@ library(org.Rn.eg.db)   # Para rata; cambia a org.Mm.eg.db u org.Hs.eg.db si cor
 
 ## ==== 1. Leer archivo de GSEA ====
 # Cambia el nombre del archivo por el tuyo
-gsea_file <- "KEGG_6h_vs_24h_Shared.txt"
+kegg_dir  <- file.path(out_dir, "GSEA_results")   # written by compare_times() above
+gsea_file <- file.path(kegg_dir, "KEGG_6h_vs_24h_Shared.txt")
 
 gsea_res <- read.delim(
   gsea_file,
@@ -2177,7 +2207,7 @@ gsea_res_symbols <- gsea_res %>%
 # Guardar archivo 1
 write.table(
   gsea_res_symbols,
-  file = "KEGG_6h_vs_24h_Shared_with_core_symbols.txt",
+  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_with_core_symbols.txt"),
   sep = "\t",
   quote = FALSE,
   row.names = FALSE
@@ -2193,7 +2223,7 @@ library(readr)
 
 ##opción de llamado
 gsea_res <- read_tsv(
-  "KEGG_6h_vs_24h_Shared_with_core_symbols.txt",
+  file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_with_core_symbols.txt"),
   show_col_types = FALSE
 )
 
@@ -2214,7 +2244,7 @@ core_long <- gsea_res %>%
 # === 3. Guardar archivo ===
 write.table(
   core_long,
-  file = "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt",
+  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"),
   sep = "\t",
   row.names = FALSE,
   quote = FALSE
@@ -2239,7 +2269,7 @@ core_long <- gsea_res %>%
 # Guardar el archivo
 write.table(
   core_long,
-  file = "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt",
+  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"),
   sep = "\t",
   row.names = FALSE,
   quote = FALSE
@@ -2266,28 +2296,14 @@ gtf_file   <- .suz_gtf
 output_dir <- file.path(out_dir, "DESeq2_Multifactorial_Results_fixed2")
 if (!dir.exists(output_dir)) dir.create(output_dir)
 
-samples <- c("Ctrl6_rep1","Ctrl6_rep2","Ctrl6_rep4",
-             "NE6_rep1","NE6_rep2","NE6_rep4",
-             "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-             "NE24_rep1","NE24_rep2","NE24_rep4")
-
-sampleTable <- data.frame(
-  sample    = samples,
-  treatment = factor(rep(c("Control","NE","Control","NE"), each = 3)),
-  time      = factor(rep(c("6h","24h"), each = 6))
-)
-rownames(sampleTable) <- samples
-sampleTable$treatment <- relevel(sampleTable$treatment, "Control")
-sampleTable$time      <- relevel(sampleTable$time, "6h")
-sampleTable$group     <- paste(sampleTable$treatment, sampleTable$time, sep = "_")
-
-files <- file.path(base_dir, paste0(samples, "_quant"), "quant.sf")
-names(files) <- samples
-if (!all(file.exists(files))) stop("Faltan archivos quant.sf")
+# Sample labels, colData and quant.sf paths come from the sample sheet
+# (build_sample_table(), top of this script).
+samples     <- sample_info$samples
+sampleTable <- sample_info$table
+files       <- sample_info$files
 
 # 2. tximport + DESeq multifactorial
-tx2gene_fixed <- read_tsv("tx2gene_fixed.tsv",
-                          col_names = c("transcript_id","gene_id"))
+tx2gene_fixed <- read_tsv(tx2gene_fixed_file, show_col_types = FALSE)
 
 txi <- tximport(files, type = "salmon", tx2gene = tx2gene_fixed)
 
@@ -2444,8 +2460,8 @@ upset(updown_data,
 dev.off()
 
 # 8. Anotaciones curadas
-ann_all       <- read.csv("hisat2_6_24_meta_ann.csv", stringsAsFactors = FALSE)
-ann_novel_raw <- read.csv("hisat2_6_24_meta_novel_lncRNA.csv", stringsAsFactors = FALSE)
+ann_all       <- read.csv(r01_meta_ann, stringsAsFactors = FALSE)
+ann_novel_raw <- read.csv(r01_meta_novel, stringsAsFactors = FALSE)
 
 ann_all_clean <- ann_all %>%
   transmute(

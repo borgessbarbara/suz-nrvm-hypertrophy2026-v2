@@ -30,10 +30,10 @@ stage	direction	filename	note
 02	out	correlations_stable_6h_24h.csv
 02	out	correlation_summary_counts.csv
 02	out	lncRNA_hubs_by_time.csv
-02	out	KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt
-02	out	KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt
-02	out	KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt
-02	out	tx2gene.tsv
+02	out	KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt	into GSEA_results/
+02	out	KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt	into GSEA_results/
+02	out	KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt	into GSEA_results/
+02	out	tx2gene.tsv	in the R02 out-dir
 03	out	DE_miRNA_All_with_status_NE6.txt
 03	out	DE_miRNA_All_with_status_NE24.txt
 03	out	DE_miRNA_Up_NE6.txt
@@ -140,6 +140,7 @@ bash07	out	merged.tmap	gffcompare; read by R01
 bash09	out	lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt	FEELnc classifier
 bash09d	out	CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf
 bash09e	out	filtered_merged_CNE_6_24_HISAT2.annotated.gtf
+bash10	out	quant.sf	one per kept sample: 10_salmon_quant/<sample_id>/quant.sf; read by R02 through metadata/longRNA_samples.tsv
 bash12	out	Interact_LncUP_miDOWN_6h_modeM.csv
 bash12	out	Interact_LncDOWN_miUP_6h_modeM.csv
 bash12	out	Interact_LncUP_miDOWN_24h_modeM.csv
@@ -164,8 +165,8 @@ bash09	out	lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt	historical alias 
 13	out	sustained_circRNA.csv	circRNA temporal phase list
 13	out	late_circRNA.csv	circRNA temporal phase list
 13	out	reversal_circRNA.csv	circRNA temporal phase list
-02	out	tx2gene_fixed.tsv	written then re-read by the same stage
-02	out	KEGG_6h_vs_24h_Shared_with_core_symbols.txt	
+02	out	tx2gene_fixed.tsv	in the R02 out-dir; written then re-read by the same stage
+02	out	KEGG_6h_vs_24h_Shared_with_core_symbols.txt	into GSEA_results/
 04b	out	_LOCI_ONLY.tsv	fallback written when no CIRI-AS sequences are available
 04	out	bsj_count_matrix_unfiltered_6.txt	unfiltered; R04b applies the BSJ rule
 04	out	bsj_count_matrix_unfiltered_24.txt	unfiltered; R04b applies the BSJ rule

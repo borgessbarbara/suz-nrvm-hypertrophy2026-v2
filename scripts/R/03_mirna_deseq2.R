@@ -1556,7 +1556,7 @@ mfuzz <- read.delim(mfuzz_file, header = TRUE)
 mega <- mega %>%
   left_join(mfuzz, by = "miRNA_id")
 
-mfuzz <- read.csv("miRNA_Mfuzz_temporal/miRNA_Mfuzz_clusters.csv",
+mfuzz <- read.csv(file.path(.suz_out_root, "miRNA_Mfuzz_temporal", "miRNA_Mfuzz_clusters.csv"),
                   header = TRUE, check.names = FALSE)
 
 mega <- mega %>%

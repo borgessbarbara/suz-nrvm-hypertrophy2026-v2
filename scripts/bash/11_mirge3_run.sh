@@ -50,7 +50,7 @@ source "$SCRIPT_DIR/_activate_env.sh" env_mirge
 
 SMALLRNA_SAMPLE_SHEET="${SMALLRNA_SAMPLE_SHEET:-$REPO_ROOT/metadata/smallRNA_samples.tsv}"
 SMALLRNA_FASTQ_DIR="${SMALLRNA_FASTQ_DIR:-}"
-MIRGE_LIB="${MIRGE_LIB:-}"
+MIRGE_LIB="${MIRGE_LIB:-$REPO_ROOT/references/miRge3_Lib}"
 MIRGE_OUTPUT="${MIRGE_OUTPUT:-${RESULTS_DIR:-results}/11_mirge3_output}"
 MIRGE_ORGANISM="${MIRGE_ORGANISM:-rat}"
 MIRGE_DB="${MIRGE_DB:-mirbase}"
@@ -63,7 +63,7 @@ THREADS="${THREADS:-8}"
 [ -n "$SMALLRNA_FASTQ_DIR" ] && [ -d "$SMALLRNA_FASTQ_DIR" ] || {
   echo "[ERROR] set SMALLRNA_FASTQ_DIR to the directory holding the *_mi.fastq.gz files" >&2; exit 1; }
 [ -n "$MIRGE_LIB" ] && [ -d "$MIRGE_LIB" ] || {
-  echo "[ERROR] set MIRGE_LIB to the miRge3.0 library directory (the one holding rat/)" >&2; exit 1; }
+  echo "[ERROR] miRge3.0 library not found at $MIRGE_LIB; run stage 00 or set MIRGE_LIB" >&2; exit 1; }
 
 mkdir -p "$MIRGE_OUTPUT"
 

@@ -1,199 +1,143 @@
 #!/usr/bin/env bash
-# Stage 00 - download the Ensembl rat reference.
+# Stage 00 - download and verify the references.
 #
-# Builds the GRCr8 PRIMARY ASSEMBLY (not toplevel): prefers a single
-# dna.primary_assembly.fa.gz, otherwise downloads the per-chromosome parts and
-# concatenates them. Also downloads the matching GTF.
+#   Genome   Ensembl GRCr8 primary assembly, chromosomes 1-20, X, Y, MT,
+#            joined from Ensembl's per-chromosome files.
+#   GTF      Ensembl GRCr8 annotation of the active release.
+#   miRge3   miRge3.0 rat library (SourceForge), unpacked to <lib>/rat/.
 #
-# The release comes from metadata/reference_release.tsv, the same file
-# scripts/R/lib/ensembl.R reads. Override with ENSEMBL_RELEASE=114.
+# Every download is checked against the checksums its source publishes
+# (Ensembl CHECKSUMS, miRge3 md5sum.txt). The md5 and source URL of each
+# finished file are written to references/reference_checksums.tsv.
 #
-# Usage:  bash scripts/bash/00_download_references.sh [GENOME_FASTA] [GTF_FILE]
-# Env:    ENSEMBL_RELEASE, PRIMARY_PARTS
+# Files that already exist are not downloaded again.
 #
-# Next: 01_qc_raw.sh
+# Usage:  bash scripts/bash/00_download_references.sh
+# Env:    ENSEMBL_RELEASE  release to use (default: active row of
+#                          metadata/reference_release.tsv)
+#         REF_DIR          reference directory (default: references/)
+#         GENOME_FASTA, GTF_FILE, MIRGE_LIB   override single paths
+#         CHROMOSOMES      chromosome list (default: 1-20 X Y MT)
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-# The Ensembl release comes from metadata/reference_release.tsv - the same file
-# scripts/R/lib/ensembl.R reads - so the GTF and the biomaRt archive can never
-# drift apart. Override for one run with ENSEMBL_RELEASE=114.
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  sed -n '2,20p' "$0"; exit 0
+fi
+
 REL_FILE="$REPO_ROOT/metadata/reference_release.tsv"
 if [ -n "${ENSEMBL_RELEASE:-}" ]; then
   RELEASE="$ENSEMBL_RELEASE"
-elif [ -f "$REL_FILE" ]; then
+else
   RELEASE="$(awk -F'\t' 'NR>1 && tolower($2) ~ /^(yes|true|1)$/ {print $1; exit}' "$REL_FILE")"
 fi
-RELEASE="${RELEASE:-115}"
-echo "[INFO] Ensembl release: $RELEASE  (metadata/reference_release.tsv)"
-GENOME_FASTA="${1:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
-GTF_FILE="${2:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
+[ -n "$RELEASE" ] || { echo "[ERROR] no active release in $REL_FILE" >&2; exit 1; }
 
-DNA_BASE="https://ftp.ensembl.org/pub/release-${RELEASE}/fasta/rattus_norvegicus/dna"
-ENSEMBL_FASTA_URL="$DNA_BASE/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa.gz"
-ENSEMBL_GTF_URL="https://ftp.ensembl.org/pub/release-${RELEASE}/gtf/rattus_norvegicus/Rattus_norvegicus.GRCr8.${RELEASE}.gtf.gz"
+REF_DIR="${REF_DIR:-$REPO_ROOT/references}"
+GENOME_FASTA="${GENOME_FASTA:-$REF_DIR/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
+GTF_FILE="${GTF_FILE:-$REF_DIR/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
+MIRGE_LIB="${MIRGE_LIB:-$REF_DIR/miRge3_Lib}"
+CHROMOSOMES="${CHROMOSOMES:-1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 X Y MT}"
+CHECKSUM_TABLE="$REF_DIR/reference_checksums.tsv"
 
-# Concatenation order when assembling from per-chromosome parts: autosomes in
-# numeric order, then X, Y, MT, then any unplaced scaffolds. Primary assembly
-# EXCLUDES nonchromosomal by explicit decision (B. Borges, 8 Oct 2026): the
-# analysis is chromosome-scoped. Add "nonchromosomal" to PRIMARY_PARTS to include it.
-PRIMARY_PARTS="${PRIMARY_PARTS:-1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 X Y MT}"
+ENSEMBL="https://ftp.ensembl.org/pub/release-${RELEASE}"
+DNA_URL="$ENSEMBL/fasta/rattus_norvegicus/dna"
+GTF_URL="$ENSEMBL/gtf/rattus_norvegicus"
+GTF_NAME="Rattus_norvegicus.GRCr8.${RELEASE}.gtf.gz"
+MIRGE_URL="https://sourceforge.net/projects/mirge3/files/miRge3_Lib"
 
-url_exists() {
-  curl -sS -o /dev/null -I -w '%{http_code}' --max-time 60 "$1" 2>/dev/null | grep -qE '^(200|226)$'
+mkdir -p "$REF_DIR" "$(dirname "$GENOME_FASTA")" "$(dirname "$GTF_FILE")" "$MIRGE_LIB"
+WORK="$(mktemp -d "$REF_DIR/.download.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+echo "[INFO] Ensembl release : $RELEASE"
+echo "[INFO] genome          : $GENOME_FASTA"
+echo "[INFO] GTF             : $GTF_FILE"
+echo "[INFO] miRge3 library  : $MIRGE_LIB"
+
+download() {
+  local url="$1" out="$2"
+  echo "[INFO] downloading $url"
+  if command -v curl >/dev/null 2>&1; then
+    curl --fail --location --retry 3 --silent --show-error -o "$out" "$url"
+  else
+    wget --tries=3 -O "$out" "$url"
+  fi
 }
 
-echo "[INFO] Reference download script starting..."
-echo "[INFO] Target genome FASTA: $GENOME_FASTA"
-echo "[INFO] Target GTF: $GTF_FILE"
-
-# Function to download with curl or wget fallback
-download_file() {
-  local url="$1"
-  local output="$2"
-
-  if command -v curl &>/dev/null; then
-    echo "[INFO] Downloading with curl: $url"
-    curl -L -o "$output" "$url"
-  elif command -v wget &>/dev/null; then
-    echo "[INFO] Downloading with wget: $url"
-    wget -O "$output" "$url"
-  else
-    echo "[ERROR] Neither curl nor wget found. Install one and try again." >&2
+ensembl_check() {
+  local checksums="$1" file="$2" name="$3"
+  local expected actual
+  expected="$(awk -v f="$name" '$3 == f {print $1" "$2}' "$checksums")"
+  [ -n "$expected" ] || { echo "[ERROR] $name is not listed in Ensembl CHECKSUMS" >&2; return 1; }
+  actual="$(sum "$file" | awk '{print $1" "$2}')"
+  if [ "$actual" != "$expected" ]; then
+    echo "[ERROR] checksum mismatch for $name (Ensembl $expected, downloaded $actual)" >&2
     return 1
   fi
+  echo "[INFO]   checksum ok: $name"
 }
 
-# Ensembl ships a CHECKSUMS file in every FTP directory, in BSD `sum` format:
-#   <5-digit checksum> <block count> <filename>
-# Caches it per directory and verifies one downloaded file against it.
-# A mismatch is fatal; a missing CHECKSUMS entry only warns, because Ensembl
-# does not list every file in every release.
-CHECKSUM_FAILURES=0
-verify_against_ensembl() {
-  local dir_url="$1" file_path="$2"
-  local base; base="$(basename "$file_path")"
-  local cache="${TMPDIR:-/tmp}/suz_CHECKSUMS_$(echo "$dir_url" | tr -c 'A-Za-z0-9' '_')"
-
-  if [ ! -s "$cache" ]; then
-    download_file "$dir_url/CHECKSUMS" "$cache" >/dev/null 2>&1 || {
-      echo "[WARN] could not fetch $dir_url/CHECKSUMS; skipping verification"
-      return 0; }
-  fi
-
-  local expected
-  expected="$(awk -v f="$base" '$3 == f {print $1" "$2; exit}' "$cache")"
-  if [ -z "$expected" ]; then
-    echo "[WARN] $base is not listed in CHECKSUMS; not verified"
-    return 0
-  fi
-
-  local actual
-  actual="$(sum "$file_path" | awk '{print $1" "$2}')"
-  if [ "$actual" = "$expected" ]; then
-    echo "[INFO]   checksum ok: $base"
-  else
-    echo "[ERROR] CHECKSUM MISMATCH for $base" >&2
-    echo "[ERROR]   Ensembl says : $expected" >&2
-    echo "[ERROR]   downloaded   : $actual" >&2
-    echo "[ERROR] The download is corrupt or truncated. Delete it and rerun." >&2
-    CHECKSUM_FAILURES=$((CHECKSUM_FAILURES + 1))
-    return 1
-  fi
+record() {
+  local file="$1" source="$2" verified="$3"
+  [ -f "$CHECKSUM_TABLE" ] || printf 'file\tmd5\tsource\tverified_against\tdate\n' > "$CHECKSUM_TABLE"
+  awk -F'\t' -v f="$(basename "$file")" 'NR == 1 || $1 != f' "$CHECKSUM_TABLE" > "$WORK/table"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(basename "$file")" "$(md5sum "$file" | awk '{print $1}')" \
+    "$source" "$verified" "$(date +%F)" >> "$WORK/table"
+  mv "$WORK/table" "$CHECKSUM_TABLE"
 }
 
-# Record the md5 of a finished reference in metadata/reference_manifest.tsv,
-# matching on the final_file_name column.
-record_manifest_checksum() {
-  local file_path="$1"
-  local manifest="$REPO_ROOT/metadata/reference_manifest.tsv"
-  [ -f "$manifest" ] || return 0
-  command -v md5sum >/dev/null 2>&1 || return 0
-
-  local base md5 tmp
-  base="$(basename "$file_path")"
-  md5="$(md5sum "$file_path" | awk '{print $1}')"
-  tmp="$(mktemp)"
-  awk -F'\t' -v OFS='\t' -v b="$base" -v m="$md5" '
-    NR == 1 { print; next }
-    $3 == b { $NF = m }
-    { print }
-  ' "$manifest" > "$tmp" && mv "$tmp" "$manifest"
-  echo "[INFO]   md5 recorded in reference_manifest.tsv: $md5  $base"
-}
-
-# Download genome FASTA if not present
-if [ ! -f "$GENOME_FASTA" ]; then
-  mkdir -p "$(dirname "$GENOME_FASTA")"
-
-  if url_exists "$ENSEMBL_FASTA_URL"; then
-    echo "[INFO] Concatenated primary assembly is published; downloading it."
-    TEMP_FASTA="$GENOME_FASTA.gz"
-    download_file "$ENSEMBL_FASTA_URL" "$TEMP_FASTA"
-    echo "[INFO] Decompressing..."
-    gunzip -v "$TEMP_FASTA"
-  else
-    echo "[INFO] No single primary_assembly.fa.gz; assembling from parts."
-    PARTS_DIR="$(dirname "$GENOME_FASTA")/primary_assembly_parts"
-    mkdir -p "$PARTS_DIR"
-    GOT=0
-    : > "$GENOME_FASTA.tmp"
-    for p in $PRIMARY_PARTS; do
-      u="$DNA_BASE/Rattus_norvegicus.GRCr8.dna.primary_assembly.${p}.fa.gz"
-      if url_exists "$u"; then
-        f="$PARTS_DIR/primary_assembly.${p}.fa.gz"
-        if [ ! -f "$f" ]; then
-          download_file "$u" "$f"
-          verify_against_ensembl "$DNA_BASE" "$f" || { rm -f "$GENOME_FASTA.tmp"; exit 1; }
-        fi
-        echo "[INFO]   + ${p}"
-        gunzip -c "$f" >> "$GENOME_FASTA.tmp"
-        GOT=$((GOT+1))
-      fi
-    done
-
-    if [ "$GOT" -eq 0 ]; then
-      rm -f "$GENOME_FASTA.tmp"
-      cat >&2 <<EOF
-[ERROR] No primary assembly found for release $RELEASE at
-[ERROR]   $DNA_BASE
-[ERROR]
-[ERROR] Per the Ensembl README, that would mean GRCr8 has no haplotype/patch
-[ERROR] regions and toplevel is equivalent. Verify before falling back:
-[ERROR]   GENOME_FASTA=<path to toplevel> bash scripts/bash/00_download_references.sh
-[ERROR] and record the decision in docs/OPEN_ISSUES.md.
-EOF
-      exit 1
-    fi
-
-    mv "$GENOME_FASTA.tmp" "$GENOME_FASTA"
-    echo "[INFO] Concatenated $GOT primary-assembly parts."
-    echo "[INFO] Order: $PRIMARY_PARTS"
-    echo "[INFO] Parts kept under $PARTS_DIR (delete to reclaim space)."
-  fi
-
-  echo "[INFO] Sequences in genome FASTA: $(grep -c '^>' "$GENOME_FASTA")"
-  record_manifest_checksum "$GENOME_FASTA"
-  echo "[INFO] Genome FASTA ready: $GENOME_FASTA"
+# Genome
+if [ -s "$GENOME_FASTA" ]; then
+  echo "[INFO] genome present, not downloaded"
 else
-  echo "[INFO] Genome FASTA already exists, skipping download."
+  download "$DNA_URL/CHECKSUMS" "$WORK/CHECKSUMS_dna"
+  : > "$WORK/genome.fa"
+  for chr in $CHROMOSOMES; do
+    name="Rattus_norvegicus.GRCr8.dna.primary_assembly.${chr}.fa.gz"
+    download "$DNA_URL/$name" "$WORK/$name"
+    ensembl_check "$WORK/CHECKSUMS_dna" "$WORK/$name" "$name"
+    gunzip -c "$WORK/$name" >> "$WORK/genome.fa"
+    rm -f "$WORK/$name"
+  done
+  mv "$WORK/genome.fa" "$GENOME_FASTA"
+  record "$GENOME_FASTA" "$DNA_URL/Rattus_norvegicus.GRCr8.dna.primary_assembly.{$(echo $CHROMOSOMES | tr ' ' ',')}.fa.gz" \
+    "Ensembl CHECKSUMS (each chromosome)"
+  echo "[INFO] genome ready: $(grep -c '^>' "$GENOME_FASTA") sequences"
 fi
 
-# Download GTF if not present
-if [ ! -f "$GTF_FILE" ]; then
-  echo "[INFO] GTF not found, downloading..."
-  TEMP_GTF="$GTF_FILE.gz"
-  download_file "$ENSEMBL_GTF_URL" "$TEMP_GTF"
-  verify_against_ensembl "$(dirname "$ENSEMBL_GTF_URL")" "$TEMP_GTF" || exit 1
-  echo "[INFO] Decompressing GTF..."
-  gunzip -v "$TEMP_GTF"
-  record_manifest_checksum "$GTF_FILE"
-  echo "[INFO] GTF ready: $GTF_FILE"
+# GTF
+if [ -s "$GTF_FILE" ]; then
+  echo "[INFO] GTF present, not downloaded"
 else
-  echo "[INFO] GTF already exists, skipping download."
+  download "$GTF_URL/CHECKSUMS" "$WORK/CHECKSUMS_gtf"
+  download "$GTF_URL/$GTF_NAME" "$WORK/$GTF_NAME"
+  ensembl_check "$WORK/CHECKSUMS_gtf" "$WORK/$GTF_NAME" "$GTF_NAME"
+  gunzip -c "$WORK/$GTF_NAME" > "$GTF_FILE"
+  record "$GTF_FILE" "$GTF_URL/$GTF_NAME" "Ensembl CHECKSUMS"
+  echo "[INFO] GTF ready"
 fi
 
-echo "[INFO] Reference download complete."
+# miRge3.0 rat library
+if [ -d "$MIRGE_LIB/rat" ]; then
+  echo "[INFO] miRge3 rat library present, not downloaded"
+else
+  download "$MIRGE_URL/md5sum.txt/download" "$WORK/md5sum.txt"
+  download "$MIRGE_URL/rat.tar.gz/download" "$WORK/rat.tar.gz"
+  expected="$(awk '$2 == "rat.tar.gz" {print $1}' "$WORK/md5sum.txt")"
+  actual="$(md5sum "$WORK/rat.tar.gz" | awk '{print $1}')"
+  if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+    echo "[ERROR] miRge3 rat library md5 mismatch (published '$expected', downloaded $actual)" >&2
+    exit 1
+  fi
+  echo "[INFO]   checksum ok: rat.tar.gz"
+  record "$WORK/rat.tar.gz" "$MIRGE_URL/rat.tar.gz/download" "miRge3 md5sum.txt"
+  tar -xzf "$WORK/rat.tar.gz" -C "$MIRGE_LIB"
+  [ -d "$MIRGE_LIB/rat" ] || { echo "[ERROR] rat.tar.gz did not unpack to rat/" >&2; exit 1; }
+  echo "[INFO] miRge3 rat library ready: $MIRGE_LIB/rat"
+fi
+
+echo "[INFO] references complete; checksums in $CHECKSUM_TABLE"

@@ -1,37 +1,20 @@
 # references/
 
-Genome FASTA and GTF annotation. **Nothing in this directory is committed** —
-the files are too large, and they are reproducible from Ensembl.
-
-## What belongs here
+Filled by `scripts/bash/00_download_references.sh`. Nothing here is committed.
 
 | File | Source |
 |---|---|
-| `Rattus_norvegicus.GRCr8.dna.primary_assembly.fa` | Ensembl, concatenated from the per-chromosome files (`1..20 X Y MT`) |
-| `Rattus_norvegicus.GRCr8.115.gtf` | Ensembl release 115 (114 and 116 selectable) |
+| `Rattus_norvegicus.GRCr8.dna.primary_assembly.fa` | Ensembl, per-chromosome primary-assembly files `1..20 X Y MT`, joined in that order |
+| `Rattus_norvegicus.GRCr8.<release>.gtf` | Ensembl annotation of the active release (`metadata/reference_release.tsv`) |
+| `miRge3_Lib/rat/` | miRge3.0 rat library, `rat.tar.gz` from SourceForge |
+| `reference_checksums.tsv` | md5, source URL and date of each file above, written by stage 00 |
 
-Both are fetched by `scripts/bash/00_download_references.sh`, which reads the
-active release from `metadata/reference_release.tsv`. Names, URLs and checksums
-are tracked in `metadata/reference_manifest.tsv`.
+Each download is verified against the checksums its source publishes: Ensembl's
+`CHECKSUMS` file and miRge3's `md5sum.txt`. Existing files are not downloaded
+again; delete a file to fetch it anew.
 
-**Primary assembly, not toplevel.** Toplevel carries N-padded haplotype and
-patch regions; the primary assembly excludes them, which is what Ensembl's own
-FASTA README recommends for alignment. `nonchromosomal` is excluded by
-decision. Override the parts with `PRIMARY_PARTS`.
+Ensembl release 115 publishes the rat primary assembly only as per-chromosome
+files. Unplaced scaffolds are not included.
 
-## Using your own files
-
-```bash
-./suz_pipeline.bash \
-  --genome-fasta /path/to/genome.fa \
-  --gtf /path/to/annotation.gtf \
-  ...
-```
-
-The defaults above are used only when these flags are omitted.
-
-## Also not committed
-
-`TFLink_All.tsv` is needed by `scripts/R/05_tf_kegg_integration.R` and is
-supplied separately. It and the other 28 inputs no stage can produce are listed
-in `metadata/external_inputs.tsv`.
+To use other files, set `GENOME_FASTA`, `GTF_FILE` or `MIRGE_LIB`, or pass
+`--genome-fasta` / `--gtf` to `suz_pipeline.bash`.

@@ -110,7 +110,18 @@ header of `envs/environment_circrna.yml`.
 
 ### Or use Docker
 
-The `Dockerfile` builds one image on `rocker/r-ver:4.6.2`. R and the
+**Pull the prebuilt image** from Docker Hub (`linux/amd64`; about 11 GB):
+
+```bash
+docker pull --platform linux/amd64 itsiaguara/suz-nrvm:latest
+```
+
+Tags other than `latest` are the git commit the image was built from, so
+`itsiaguara/suz-nrvm:<commit>` matches that commit of this repository. The
+repository is public; no login is needed to pull. Run it as shown below,
+replacing `suz-nrvm:latest` with `itsiaguara/suz-nrvm:latest`.
+
+**Or build it yourself.** The `Dockerfile` builds one image on `rocker/r-ver:4.6.2`. R and the
 analysis packages come from rocker, installed by `envs/install_r_packages.R`
 (CRAN from a dated Posit Package Manager snapshot, Bioconductor 3.24). The command-line tools come from conda, copied from
 the official `condaforge/miniforge3` image: `env_qc_align`, `env_feelnc`,

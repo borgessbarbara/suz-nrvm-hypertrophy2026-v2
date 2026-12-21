@@ -1,12 +1,5 @@
 # References (large; fetched by stage 00 or supplied via --genome-fasta/--gtf)
-references/*.fa
-references/*.fa.gz
-references/*.fasta
-references/*.fasta.gz
-references/*.gtf
-references/*.gtf.gz
-references/*.refflat*
-references/*.yml
+references/*
 !references/README.md
 
 # Sequencing data (server + external drive; see metadata/fastq_manifest.tsv)

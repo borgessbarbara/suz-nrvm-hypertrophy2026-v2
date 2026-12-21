@@ -19,14 +19,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
 
-# Ensembl release from metadata/reference_release.tsv (see stage 00).
-REL_FILE="$REPO_ROOT/metadata/reference_release.tsv"
-RELEASE="${ENSEMBL_RELEASE:-}"
-[ -z "$RELEASE" ] && [ -f "$REL_FILE" ] && \
-  RELEASE="$(awk -F'\t' 'NR>1 && tolower($2) ~ /^(yes|true|1)$/ {print $1; exit}' "$REL_FILE")"
-RELEASE="${RELEASE:-115}"
-GTF_FILE="${GTF_FILE:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
-GENOME_FASTA="${GENOME_FASTA:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
+source "$SCRIPT_DIR/_references.sh"
 GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-results/07_gffcompare}"
 FEELNC_OUTPUT="${FEELNC_OUTPUT:-results/09_feelnc_classify}"
 FEELNC_WINDOW="${FEELNC_WINDOW:-1000}"

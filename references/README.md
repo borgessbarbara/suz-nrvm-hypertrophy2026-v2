@@ -5,7 +5,7 @@ Filled by `scripts/bash/00_download_references.sh`. Nothing here is committed.
 | File | Source |
 |---|---|
 | `Rattus_norvegicus.GRCr8.dna.primary_assembly.fa` | Ensembl, per-chromosome primary-assembly files `1..20 X Y MT`, joined in that order |
-| `Rattus_norvegicus.GRCr8.<release>.gtf` | Ensembl annotation of the active release (`metadata/reference_release.tsv`) |
+| `Rattus_norvegicus.GRCr8.<release>.chr.gtf` | Ensembl chromosome-only annotation of the active release (`metadata/reference_release.tsv`), matching the genome |
 | `miRge3_Lib/rat/` | miRge3.0 rat library, `rat.tar.gz` from SourceForge |
 | `reference_checksums.tsv` | md5, source URL and date of each file above, written by stage 00 |
 

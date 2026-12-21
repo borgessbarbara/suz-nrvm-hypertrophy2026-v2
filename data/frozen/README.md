@@ -25,7 +25,7 @@ pinned to 115.** The original notebook called
 `useEnsembl(biomart = "genes", dataset = "rnorvegicus_gene_ensembl", version = 114)`.
 `scripts/R/01_transcriptome_metadata_annotation.R` connects instead to
 `https://sep2025.archive.ensembl.org`, which is release 115 — the release that
-matches `Rattus_norvegicus.GRCr8.115.gtf`, the project's annotation lock
+matches `Rattus_norvegicus.GRCr8.115.chr.gtf`, the project's annotation lock
 (S. Urquiza, 2 Nov 2026).
 
 That change is safe for coordinates: **releases 114, 115 and 116 are all

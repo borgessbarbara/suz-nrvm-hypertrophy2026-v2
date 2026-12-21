@@ -90,14 +90,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-GENOME_FASTA="${GENOME_FASTA:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
-# Ensembl release from metadata/reference_release.tsv (see stage 00).
-REL_FILE="$REPO_ROOT/metadata/reference_release.tsv"
-RELEASE="${ENSEMBL_RELEASE:-}"
-[ -z "$RELEASE" ] && [ -f "$REL_FILE" ] && \
-  RELEASE="$(awk -F'\t' 'NR>1 && tolower($2) ~ /^(yes|true|1)$/ {print $1; exit}' "$REL_FILE")"
-RELEASE="${RELEASE:-115}"
-GTF="${GTF:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
+[ -n "$GTF" ] && GTF_FILE="$GTF"
+source "$REPO_ROOT/scripts/bash/_references.sh"
+GTF="$GTF_FILE"
 
 for f in "$LONGRNA_SAMPLES" "$SMALLRNA_SAMPLES" "$FASTQ_MANIFEST"; do
   [ -f "$f" ] || { echo "[ERROR] not found: $f" >&2; exit 1; }

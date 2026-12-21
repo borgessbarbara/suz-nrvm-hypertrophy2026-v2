@@ -3,7 +3,8 @@
 #
 #   Genome   Ensembl GRCr8 primary assembly, chromosomes 1-20, X, Y, MT,
 #            joined from Ensembl's per-chromosome files.
-#   GTF      Ensembl GRCr8 annotation of the active release.
+#   GTF      Ensembl GRCr8 chromosome-only annotation (.chr.gtf) of the
+#            active release, matching the genome.
 #   miRge3   miRge3.0 rat library (SourceForge), unpacked to <lib>/rat/.
 #
 # Every download is checked against the checksums its source publishes
@@ -13,10 +14,8 @@
 # Files that already exist are not downloaded again.
 #
 # Usage:  bash scripts/bash/00_download_references.sh
-# Env:    ENSEMBL_RELEASE  release to use (default: active row of
-#                          metadata/reference_release.tsv)
-#         REF_DIR          reference directory (default: references/)
-#         GENOME_FASTA, GTF_FILE, MIRGE_LIB   override single paths
+# Env:    ENSEMBL_RELEASE, REF_DIR, GENOME_FASTA, GTF_FILE, MIRGE_LIB
+#         (defaults in scripts/bash/_references.sh)
 #         CHROMOSOMES      chromosome list (default: 1-20 X Y MT)
 
 set -euo pipefail
@@ -28,25 +27,14 @@ if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   sed -n '2,20p' "$0"; exit 0
 fi
 
-REL_FILE="$REPO_ROOT/metadata/reference_release.tsv"
-if [ -n "${ENSEMBL_RELEASE:-}" ]; then
-  RELEASE="$ENSEMBL_RELEASE"
-else
-  RELEASE="$(awk -F'\t' 'NR>1 && tolower($2) ~ /^(yes|true|1)$/ {print $1; exit}' "$REL_FILE")"
-fi
-[ -n "$RELEASE" ] || { echo "[ERROR] no active release in $REL_FILE" >&2; exit 1; }
-
-REF_DIR="${REF_DIR:-$REPO_ROOT/references}"
-GENOME_FASTA="${GENOME_FASTA:-$REF_DIR/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
-GTF_FILE="${GTF_FILE:-$REF_DIR/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
-MIRGE_LIB="${MIRGE_LIB:-$REF_DIR/miRge3_Lib}"
+source "$SCRIPT_DIR/_references.sh"
 CHROMOSOMES="${CHROMOSOMES:-1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 X Y MT}"
 CHECKSUM_TABLE="$REF_DIR/reference_checksums.tsv"
 
 ENSEMBL="https://ftp.ensembl.org/pub/release-${RELEASE}"
 DNA_URL="$ENSEMBL/fasta/rattus_norvegicus/dna"
 GTF_URL="$ENSEMBL/gtf/rattus_norvegicus"
-GTF_NAME="Rattus_norvegicus.GRCr8.${RELEASE}.gtf.gz"
+GTF_NAME="Rattus_norvegicus.GRCr8.${RELEASE}.chr.gtf.gz"
 MIRGE_URL="https://sourceforge.net/projects/mirge3/files/miRge3_Lib"
 
 mkdir -p "$REF_DIR" "$(dirname "$GENOME_FASTA")" "$(dirname "$GTF_FILE")" "$MIRGE_LIB"

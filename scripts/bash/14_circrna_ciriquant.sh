@@ -28,13 +28,7 @@ CIRIQUANT_CONFIG="${CIRIQUANT_CONFIG:-}"
 CIRC_PRIOR_DIR="${CIRC_PRIOR_DIR:-}"
 ONLY=""
 
-REL_FILE="$REPO_ROOT/metadata/reference_release.tsv"
-RELEASE="${ENSEMBL_RELEASE:-}"
-[ -z "$RELEASE" ] && [ -f "$REL_FILE" ] && \
-  RELEASE="$(awk -F'\t' 'NR>1 && tolower($2) ~ /^(yes|true|1)$/ {print $1; exit}' "$REL_FILE")"
-RELEASE="${RELEASE:-115}"
-GENOME_FASTA="${GENOME_FASTA:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
-GTF_FILE="${GTF_FILE:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.${RELEASE}.gtf}"
+source "$SCRIPT_DIR/_references.sh"
 BWA_INDEX="${BWA_INDEX:-$REPO_ROOT/references/bwa_GRCr8/GRCr8}"
 HISAT_INDEX="${HISAT_INDEX:-$REPO_ROOT/references/hisat2_GRCr8/GRCr8}"
 

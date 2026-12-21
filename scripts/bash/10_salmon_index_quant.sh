@@ -46,7 +46,7 @@ fi
 # Build Salmon index if it doesn't exist.
 #
 SALMON_INDEX="$SALMON_OUTPUT/salmon_index"
-GENOME_FASTA="${GENOME_FASTA:-$REPO_ROOT/references/Rattus_norvegicus.GRCr8.dna.primary_assembly.fa}"
+source "$SCRIPT_DIR/_references.sh"
 BUILD_DECOY="${BUILD_DECOY:-1}"
 
 if [ ! -d "$SALMON_INDEX" ]; then

@@ -26,7 +26,7 @@ the manuscript Methods do not match the code.
 | | |
 |---|---|
 | Genome | `Rattus_norvegicus.GRCr8.dna.primary_assembly.fa` (chromosomes `1..20 X Y MT`, concatenated) |
-| Annotation | `Rattus_norvegicus.GRCr8.115.gtf` |
+| Annotation | `Rattus_norvegicus.GRCr8.115.chr.gtf` (chromosome-only, matching the genome) |
 | Ensembl release | **115**  (114 and 116 also selectable) |
 | biomaRt | `https://sep2025.archive.ensembl.org` (= `ensembl_mart_115`) |
 

@@ -581,7 +581,7 @@ node x/y coordinates plus the visual style.
 
 | # | Fix | From |
 |---|---|---|
-| 14.1 | `Rattus_norvegicus.mRatBN7.2.115.gtf` → **`Rattus_norvegicus.GRCr8.115.gtf`** (×2). The name in the draft has never existed: release 115 has no mRatBN7.2 build. The release is right (S. Urquiza, 2 Nov 2026); the assembly is not | stage 00 |
+| 14.1 | `Rattus_norvegicus.mRatBN7.2.115.gtf` → **`Rattus_norvegicus.GRCr8.115.chr.gtf`** (×2), the chromosome-only annotation matching the chromosome-only genome. The name in the draft has never existed: release 115 has no mRatBN7.2 build. The release is right (S. Urquiza, 2 Nov 2026); the assembly is not | stage 00 |
 | 14.2 | circRNA reference "Ensembl rat rn7 genome" → GRCr8 | stages 13-15 |
 | 14.3 | FEELnc window "200 bp to 100 kb" → "1 kb to 100 kb" | stage 09 |
 | 14.4 | miRge flags "(`-lib` and `-rat`)" → `-lib`, `-on rat`, `-db mirbase` | stage 11 |

@@ -15,8 +15,10 @@
 #                        scripts/bash/_activate_env.sh, which needs the `conda`
 #                        binary. Most of these tools exist only on bioconda.
 #
-# env_r (envs/environment_r.yml) is not built here: it is the conda route to
-# the same R packages for hosts without Docker.
+# This image is the only supported way to run the pipeline (B. Borges, 21 Dec
+# 2026); there is no host conda route. Each conda environment pins the newest
+# release of every tool that solves together (see the header of each
+# envs/environment_*.yml).
 #
 # Three stages:
 #   env     everything that is installed. The final image is this stage.
@@ -49,15 +51,13 @@
 #
 # Then inside the container, exactly as on a host:
 #
-#     bash scripts/commands/create_envs.sh --verify-only --only qc_align,feelnc,mirge,intarna,circrna
+#     bash scripts/checks/check_conda_envs.sh
 #     ./suz_pipeline.bash --fastq-dir /data/fastq ...
 #     bash scripts/bash/_run_r_analysis.sh --results results
 #
-# NOT IN THIS IMAGE. CIRI2 (CIRI2.pl) and CIRI-AS (CIRI_AS_v1.2.pl) are
-# standalone Perl scripts that are not redistributable through conda; mount them
-# and pass --ciri2-path / --ciri-as-path to stage 15. The references, the FASTQs
-# and the other external inputs in metadata/external_inputs.tsv are mounted too
-# - see docs/OPEN_ISSUES.md section 7.4.
+# NOT IN THIS IMAGE: the references, the FASTQs and the other external inputs
+# in metadata/external_inputs.tsv. Mount them - see docs/OPEN_ISSUES.md
+# section 7.4. (CIRI2 and CIRI-AS are in env_circrna, from bioconda.)
 # =============================================================================
 
 ARG R_IMAGE=rocker/r-ver:4.6.2
@@ -199,8 +199,7 @@ RUN for f in scripts/bash/*.sh scripts/checks/*.sh scripts/commands/*.sh suz_pip
        done \
     && bash scripts/checks/check_biomart_pinning.sh \
     && bash scripts/checks/check_hardcoded_paths.sh \
-    && bash scripts/commands/create_envs.sh --verify-only --no-lock \
-         --only "$(echo ${ENVS} | tr ' ' ',')" \
+    && bash scripts/checks/check_conda_envs.sh --only "$(echo ${ENVS} | tr ' ' ',')" \
     && Rscript scripts/checks/check_io_graph.R \
     && for f in scripts/R/[0-9]*.R; do \
            Rscript "$f" --help > /dev/null || { echo "FAIL $f --help"; exit 1; }; \

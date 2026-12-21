@@ -2,12 +2,16 @@
 # Covers bash stages 01-08, 09b-09e and 10. FEELnc (stage 09) is in
 # env_feelnc: it needs perl 5.26 and cannot share an environment with these.
 #
-# Versions are deliberately UNPINNED so the solver takes the current release.
-# The trailing comment on each line is the version the manuscript Methods
-# record, for comparison after the environment is built. Capture what actually
-# resolved with:
-#     conda env export --no-builds -n env_qc_align > envs/environment_qc_align.lock.yml
-# and update metadata/software_tool_inventory.tsv from that export.
+# Built only inside the Docker image (Dockerfile); there is no host conda route.
+# Every tool is pinned to the newest bioconda/conda-forge release that solves
+# together with the rest of this environment, checked 21 Dec 2026 (B. Borges,
+# 21 Dec 2026: Docker only, latest versions). The image writes what resolved,
+# dependencies included, to /opt/suz-env/envs/environment_qc_align.lock.yml.
+#
+# Not at the absolute latest: samtools stays at 1.24 because stringtie 3.0.3
+# requires htslib < 1.25 (samtools 1.25 needs htslib 1.25); curl stays at
+# 8.23.0 because 8.24.0 needs openssl 4, which wget 1.25.0 does not accept.
+# python is unpinned and resolves to the newest the tools allow.
 #
 # gawk is REQUIRED, not optional: the metadata chain uses GNU awk's
 # three-argument match(), which mawk and BSD awk do not implement. Without
@@ -27,8 +31,8 @@ dependencies:
   - bioconda::stringtie=3.0.3
   - bioconda::gffcompare=0.12.10
   - bioconda::gffread=0.12.9
-  - bioconda::salmon=2.8.0
-  - conda-forge::gawk=5.4.1
+  - bioconda::salmon=2.14.0
+  - conda-forge::gawk=5.4.2
   - conda-forge::grep=3.12
   - conda-forge::sed=4.10
   - conda-forge::coreutils=9.12

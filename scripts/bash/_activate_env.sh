@@ -14,7 +14,7 @@ ENV_NAME="$1"
 
 # Initialize conda shell hooks non-interactively
 CONDA_BASE="$(conda info --base 2>/dev/null)" || {
-  echo "Error: conda is not installed or not in PATH" >&2
+  echo "Error: conda is not on PATH. Run the pipeline inside the Docker image (see README)." >&2
   exit 1
 }
 
@@ -34,8 +34,8 @@ case $- in *u*) _suz_had_nounset=1 ;; *) _suz_had_nounset=0 ;; esac
 set +u
 conda activate "$ENV_NAME" 2>/dev/null || {
   echo "Error: Failed to activate conda environment '$ENV_NAME'" >&2
-  echo "       Make sure the environment exists. Create it with:" >&2
-  echo "       conda env create -f envs/environment_${ENV_NAME#env_}.yml" >&2
+  echo "       The environments exist only in the Docker image; run the" >&2
+  echo "       pipeline inside it (see README, Install)." >&2
   exit 1
 }
 [ "$_suz_had_nounset" = 1 ] && set -u

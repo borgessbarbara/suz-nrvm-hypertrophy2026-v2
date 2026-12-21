@@ -1,9 +1,14 @@
 # IntaRNA duplex prediction. Covers bash stages 12 (lncRNA-miRNA) and
 # 16 (circRNA-miRNA).
 #
-# Versions are UNPINNED so the solver takes the current release. Capture what
-# resolved with:
-#     conda env export --no-builds -n env_intarna > envs/environment_intarna.lock.yml
+# Built only inside the Docker image (Dockerfile); there is no host conda route.
+# Every tool is pinned to the newest bioconda/conda-forge release that solves
+# together with the rest of this environment, checked 21 Dec 2026 (B. Borges,
+# 21 Dec 2026: Docker only, latest versions). The image writes what resolved,
+# dependencies included, to /opt/suz-env/envs/environment_intarna.lock.yml.
+#
+# Not at the absolute latest: viennarna stays at 2.7.2 because intarna 3.4.1
+# (the latest) requires viennarna < 2.8.
 #
 # IntaRNA stays in its own environment because it pulls a Boost/ViennaRNA stack
 # that conflicts with the alignment environment. The original analysis did the

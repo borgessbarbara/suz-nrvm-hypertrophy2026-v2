@@ -133,19 +133,35 @@ Five environments, matching the names the stages activate:
 | `envs/environment_mirge.yml` | `env_mirge` | bash 11 |
 | `envs/environment_intarna.yml` | `env_intarna` | bash 12, 16 |
 | `envs/environment_circrna.yml` | `env_circrna` | bash 13-15 |
-| `envs/environment_r.yml` | `env_r` | all 27 R stages |
+| `envs/environment_feelnc.yml` | `env_feelnc` | bash 09 |
+
+The R stages use the Docker image's R (rocker), not a conda environment;
+`envs/environment_r.yml` was removed with the host conda route (below).
 
 They are split rather than merged because the splits are forced: IntaRNA pulls
 a Boost/ViennaRNA stack that conflicts with the aligners (and was separate in
 the original analysis too), and the R/Bioconductor stack shares nothing with
 the command-line tools.
 
-**No version is pinned.** The solver takes the current release and the version
-the Methods record sits in a trailing comment on each line, so nothing is lost.
-`scripts/commands/create_envs.sh` writes `envs/*.lock.yml` from what actually
-resolved, and that export — not the `.yml` — is the version record. This is a
-deliberate consequence of re-running at Ensembl 115: see
-[`OPEN_ISSUES.md`](OPEN_ISSUES.md) §15.2.
+**Changed 21 Dec 2026 (B. Borges): Docker only, latest versions.** The
+environments are built only inside the Docker image; the host conda route
+(`scripts/commands/create_envs.sh`, `envs/environment_r.yml`) is removed. Its
+verification part survives as `scripts/checks/check_conda_envs.sh`, which the
+image's check stage runs. Every tool is pinned to the newest bioconda/
+conda-forge release that solves together with the rest of its environment, as
+checked on 21 Dec 2026 with `mamba env create --dry-run` in
+`condaforge/miniforge3:26.9.4-2`. Bumped: Salmon 2.8.0 → 2.14.0, gawk 5.4.1 →
+5.4.2, ucsc-gtfToGenePred 482 → 502, samtools 1.24 → 1.25 and r-base 4.6.1 →
+4.6.2 in `env_mirge`. Held below the latest because they do not solve:
+samtools 1.24 in `env_qc_align` and `env_circrna` (StringTie 3.0.3 needs
+htslib < 1.25), ViennaRNA 2.7.2 (IntaRNA 3.4.1 needs < 2.8), curl 8.23.0
+(8.24.0 needs openssl 4, which wget 1.25.0 and the `env_mirge` stack refuse).
+Each file's header records its exceptions. The image writes what resolved to
+`/opt/suz-env/envs/*.lock.yml`; `metadata/software_tool_inventory.tsv` lists
+the pinned version beside the original run's.
+
+The earlier text here ("No version is pinned") was out of date: the files had
+been pinned when the image was first built.
 
 Four defects were fixed in the environment files themselves, none of which
 would have survived a single `conda env create`:
@@ -175,7 +191,7 @@ built in.
 **Changed 21 Dec 2026 (B. Borges): the base is `rocker/r-ver:4.6.2`.** The
 first version was built on `condaforge/miniforge3` with all five conda
 environments, R included. R and its packages now come from rocker, installed
-by `envs/install_r_packages.R` (the same list as `envs/environment_r.yml`):
+by `envs/install_r_packages.R`:
 CRAN binaries from a dated Posit Package Manager snapshot (`CRAN_DATE`),
 Bioconductor pinned to 3.24 (`BIOC_VERSION`). The installer runs in four
 steps, one layer each (BiocManager, CRAN, Bioconductor, check), stops on any
@@ -217,7 +233,7 @@ The environments are built from `envs/` *before* the rest of the repository is
 copied, so editing a stage script does not invalidate the expensive
 environment layers; the R packages are installed before both, from
 `envs/install_r_packages.R` alone. The build then runs the repository's own
-checks, `create_envs.sh --verify-only` and every R stage's `--help`, so a
+checks, `create_envs.sh --verify-only` (now `scripts/checks/check_conda_envs.sh`) and every R stage's `--help`, so a
 broken image fails instead of shipping. The image carries its own version
 manifest under `/opt/suz-env/`: `envs/*.lock.yml` and `R_packages.lock.tsv`.
 
@@ -490,13 +506,17 @@ restores the old behaviour and warns.
 Quantification at `:286-288` uses `-l A -p 8 --validateMappings`, which agrees
 with the Methods and is kept.
 
-**Changed — Salmon 2.8.0, not 1.10.3.** The original run used Salmon v1.10.3
-(`:280`). **Decision (B. Borges, 21 Dec 2026): keep 2.8.0**, the version pinned
-in `envs/environment_qc_align.yml`. The Methods must say 2.8.0. A 1.x index
-cannot be loaded by 2.x (the 2.7.0 release notes say every index built by an
-earlier Salmon is rejected), so the index is always built by stage 10. Quantifications from 2.8.0 will not
-be identical to the 1.10.3 run; the size of the difference is unknown until the
-re-run.
+**Changed — Salmon 2.14.0, not 1.10.3.** The original run used Salmon v1.10.3
+(`:280`). **Decision (B. Borges, 21 Dec 2026): use the latest release**, 2.14.0
+(19 Dec 2026), pinned in `envs/environment_qc_align.yml`. This replaces the
+same day's choice of 2.8.0, which had been taken for the latest. The Methods
+must say 2.14.0. A 1.x index cannot be loaded by 2.x, and 2.9.0 changed the
+index format again, so the index is always built by stage 10. The release
+notes record changes to quantification after 2.8.0: from 2.10.0 the
+fragment-length distribution is estimated from every concordant pair, and from
+2.12.0 selective alignment pairs small dovetails by default. Quantifications
+will therefore not be identical to the 1.10.3 run; the size of the difference
+is unknown until the re-run. Source: https://github.com/COMBINE-lab/salmon/releases.
 
 **Changed — only the 12 kept samples are quantified** (B. Borges, 21 Dec 2026).
 The stage no longer globs `02_trimmed_fastq/`; it loops over `LONGRNA_KEEP_IDS`
@@ -1247,7 +1267,7 @@ one pass. "Follows" is what this repository does.
 | 18 | 02 | mRNA: padj < 0.05, \|log2FC\| ≥ 1 | agrees | as recorded | OK |
 | 19 | 02 | Pearson, \|rho\| ≥ 0.8, p < 0.05, VST | agrees | as recorded | OK |
 | 20 | all | N = 3 per condition | agrees — rep 1/2/4 everywhere | n = 3 | consistent; the excluded libraries are now named (SQ5_ln, SQ6_ln, SQ3_ln, SQ4_ln) |
-| 21 | 10 | Salmon v1.10.3 | v1.10.3 (`:280`) | **2.8.0**, by decision | decided (B. Borges, 21 Dec 2026); the Methods must say 2.8.0 |
+| 21 | 10 | Salmon v1.10.3 | v1.10.3 (`:280`) | **2.14.0**, by decision | decided (B. Borges, 21 Dec 2026): latest release; the Methods must say 2.14.0 |
 
 ### Parameters the Methods omit
 

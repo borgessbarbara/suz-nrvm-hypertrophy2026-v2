@@ -1,8 +1,14 @@
 # miRge3.0 small-RNA pipeline. Covers bash stage 11.
 #
-# Versions are UNPINNED so the solver takes the current release. Capture what
-# resolved with:
-#     conda env export --no-builds -n env_mirge > envs/environment_mirge.lock.yml
+# Built only inside the Docker image (Dockerfile); there is no host conda route.
+# Every tool is pinned to the newest bioconda/conda-forge release that solves
+# together with the rest of this environment, checked 21 Dec 2026 (B. Borges,
+# 21 Dec 2026: Docker only, latest versions). The image writes what resolved,
+# dependencies included, to /opt/suz-env/envs/environment_mirge.lock.yml.
+#
+# Not at the absolute latest: curl stays at 8.23.0; with samtools 1.25 and
+# r-base 4.6.2, curl 8.24.0 does not solve. Left unpinned, the solver falls
+# back to samtools 1.8 and R 4.5, so samtools and r-base must stay pinned.
 #
 # PACKAGE VERSIONING IS CONFUSING HERE. The tool is branded "miRge3.0" and the
 # Methods call it version 3.0, but the bioconda package `mirge3` is versioned
@@ -32,6 +38,6 @@ dependencies:
   - conda-forge::python
   - bioconda::mirge3=0.1.4
   - bioconda::bowtie=1.3.1
-  - bioconda::samtools=1.24
-  - conda-forge::r-base=4.6.1
+  - bioconda::samtools=1.25
+  - conda-forge::r-base=4.6.2
   - conda-forge::curl=8.23.0

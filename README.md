@@ -82,36 +82,10 @@ Add `--skip-circrna` to run everything that does not depend on them.
 
 ## Install and verify
 
-```bash
-bash scripts/commands/create_envs.sh            # all five, then verify and lock
-bash scripts/commands/create_envs.sh --dry-run  # solve only, change nothing
-```
-
-That creates `env_qc_align`, `env_feelnc`, `env_mirge`, `env_intarna`,
-`env_circrna` and `env_r`, sets the strict channel priority bioconda requires
-(`env_feelnc` is the exception: FEELnc 0.2 only solves with flexible priority), checks that every
-binary the stages call is on `PATH` inside each environment, and writes
-`envs/*.lock.yml`. Or create one at a time:
-
-```bash
-conda env create -f envs/environment_qc_align.yml   # -> env_qc_align
-```
-
-**The environment files pin no versions**, so you get current releases; the
-version each tool had in the manuscript Methods is a trailing comment on its
-line. The `.lock.yml` files are the version record — update
-`metadata/software_tool_inventory.tsv` from them once the environments are
-built.
-
-**Three tools are not conda packages.** CLEAR (`run3.py`, `circ_quant.py`)
-installs from source into `env_circrna`; CIRI2 and CIRI-AS are standalone Perl
-scripts passed to stage 15 with `--ciri2-path` and `--ciri-as-path`. See the
-header of `envs/environment_circrna.yml`.
-
-### Or use Docker
-
-The image is the software environment only: R with the analysis packages, the
-five conda tool environments and CLEAR. It holds no code or data from this
+**The pipeline runs only in the Docker image** (B. Borges, 21 Dec 2026). There
+is no host conda setup: the image carries R with the analysis packages, the
+five conda tool environments (`env_qc_align`, `env_feelnc`, `env_mirge`,
+`env_intarna`, `env_circrna`) and CLEAR. It holds no code or data from this
 repository; you run it with your clone mounted at `/work`.
 
 **Pull the prebuilt image** from Docker Hub (public, `linux/amd64`):
@@ -135,16 +109,18 @@ docker run --rm -it --platform linux/amd64 \
   itsiaguara/suz-nrvm:latest bash
 ```
 
-Results go to `results/` in your clone, as on a host.
+Results go to `results/` in your clone. Every command below runs inside the
+container; the bash stages activate their own conda environment and the R
+stages use the image's R.
 
 **Or build it yourself.** The `Dockerfile` builds on `rocker/r-ver:4.6.2`. R
 and the analysis packages come from rocker, installed by
 `envs/install_r_packages.R` (CRAN from a dated Posit Package Manager snapshot,
 Bioconductor 3.24). The command-line tools come from conda, copied from the
-official `condaforge/miniforge3` image: `env_qc_align`, `env_feelnc`,
-`env_mirge`, `env_intarna` and `env_circrna`. `env_r` is not built; the R
-stages use the image's R. A separate build stage copies the repository and runs
-its checks and every R stage's `--help` against the installed software, so a
+official `condaforge/miniforge3` image, one environment per `envs/*.yml`. A
+separate build stage copies the repository and runs its checks,
+`scripts/checks/check_conda_envs.sh` (every binary the stages call, in every
+environment) and every R stage's `--help` against the installed software, so a
 broken image fails rather than ships; only a marker file
 (`/opt/suz-env/CHECKS_PASSED`) from that stage reaches the image.
 
@@ -157,12 +133,20 @@ docker build --platform linux/amd64 \
 Apple-silicon Mac has to emulate. Expect a long first build and several GB,
 almost all of it the conda environments — `--build-arg ENVS="qc_align"` builds
 a subset. `--build-arg CRAN_DATE=YYYY-MM-DD` and `--build-arg BIOC_VERSION=3.xx`
-change the R pins. The image records what resolved in
-`/opt/suz-env/R_packages.lock.tsv` and `/opt/suz-env/envs/*.lock.yml`.
+change the R pins.
 
-Inside the container everything works exactly as on a host — the stages
-activate their own environments. CIRI2 and CIRI-AS are not redistributable
-through conda, so mount them and pass `--ciri2-path` / `--ciri-as-path`.
+**Tool versions.** Each conda environment pins the newest bioconda/conda-forge
+release of every tool that solves together with the rest of that environment
+(checked 21 Dec 2026). Where a tool is held below its latest release, the
+header of its `envs/environment_*.yml` says why (samtools 1.24 beside StringTie
+3.0.3; ViennaRNA 2.7.2 beside IntaRNA 3.4.1; curl 8.23.0). The image records
+what resolved, dependencies included, in `/opt/suz-env/envs/*.lock.yml` and
+`/opt/suz-env/R_packages.lock.tsv`; `metadata/software_tool_inventory.tsv`
+lists the pinned versions for the Methods.
+
+**CLEAR** (`run3.py`, `circ_quant.py`) has no conda package; the image builds
+it from source into `env_circrna` and sets `CLEAR_SRC`. CIRI2 and CIRI-AS come
+from bioconda.
 
 Then confirm the repository is internally consistent. All of these run in
 seconds and need no data:
@@ -172,6 +156,7 @@ bash scripts/checks/check_biomart_pinning.sh      # one pinned Ensembl connectio
 bash scripts/checks/check_hardcoded_paths.sh      # no foreign paths, no name(1).csv
 Rscript scripts/checks/check_io_graph.R           # every input has a declared source
 bash scripts/checks/check_feelnc_split_counts.sh  # the stage 09b reconstruction
+bash scripts/checks/check_conda_envs.sh           # every tool on PATH in every environment
 bash scripts/commands/make_checksums.sh --verify   # frozen inputs intact
 
 for f in scripts/R/[0-9]*.R; do Rscript "$f" --help >/dev/null || echo "FAIL $f"; done
@@ -194,12 +179,9 @@ Whole pipeline:
 
 Just the R analysis, or a slice of it:
 
-The bash stages activate their own environment. The R stages do not, so on a
-conda host activate `env_r` first (in the Docker image, skip this line; R is
-already on `PATH`):
+Inside the container (R is already on `PATH`):
 
 ```bash
-conda activate env_r
 bash scripts/bash/_run_r_analysis.sh --results results --dpi 600
 bash scripts/bash/_run_r_analysis.sh --stages 5-13          # a range
 bash scripts/bash/_run_r_analysis.sh --stages 21,22,24      # a selection
@@ -239,7 +221,7 @@ script's header. Nothing has a path baked in.
 | 09c | `09c_extract_transcript_ids.sh` | qc_align | transcript ID lists |
 | 09d | `09d_subset_merged_gtfs.sh` | qc_align | full gffcompare records for those IDs |
 | 09e | `09e_filter_out_lncRNAs.sh` | qc_align | lncRNA-depleted merged GTF — **needs gawk** |
-| 10 | `10_salmon_index_quant.sh` | qc_align | Salmon 2.8.0: decoy-aware gentrome index (rebuilt if the transcriptome FASTA changes), then quant of the 12 kept samples into `10_salmon_quant/<sample_id>/` |
+| 10 | `10_salmon_index_quant.sh` | qc_align | Salmon 2.14.0: decoy-aware gentrome index (rebuilt if the transcriptome FASTA changes), then quant of the 12 kept samples into `10_salmon_quant/<sample_id>/` |
 | 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, all 8 libraries per time point; needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
 | 12 | `12_intarna_run.sh` | intarna | 4 lncRNA–miRNA duplex runs |
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
@@ -323,7 +305,7 @@ suz-nrvm-hypertrophy2026/
 ├── docs/
 │   ├── CHANGES_FROM_ORIGINALS.md every change to the original scripts
 │   └── OPEN_ISSUES.md            what is unresolved
-├── envs/                         5 conda environments (+ .lock.yml after setup)
+├── envs/                         5 conda environment files (built in the image) + install_r_packages.R
 ├── metadata/                     14 tables: sample sheets, manifests,
 │                                 the figure map, the stage I/O contract,
 │                                 the reference lock, checksums,
@@ -334,7 +316,7 @@ suz-nrvm-hypertrophy2026/
 ├── scripts/
 │   ├── bash/                     stages 00-16 + 2 helpers
 │   ├── R/                        stages 01-26 + lib/
-│   ├── checks/                   4 repository self-checks
+│   ├── checks/                   5 repository self-checks
 │   └── commands/                 2 checksum helpers
 └── archive/                      every package received, verbatim,
                                   never executed

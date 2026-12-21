@@ -1,10 +1,9 @@
 #!/usr/bin/env Rscript
 # Install the R packages the analysis stages under scripts/R/ need, into the
-# R that runs this script. Used by the Dockerfile (rocker/r-ver base); also
-# works on any host R of the same version.
+# R that runs this script. Used by the Dockerfile (rocker/r-ver base).
 #
-# The list is the same as envs/environment_r.yml, the conda route for hosts
-# without Docker. Keep the two in step.
+# The Docker image is the only supported route (B. Borges, 21 Dec 2026), so
+# this list is the single record of the R packages.
 #
 # Run in four steps, one Docker layer each, so a failure in a later step does
 # not redo the earlier ones:

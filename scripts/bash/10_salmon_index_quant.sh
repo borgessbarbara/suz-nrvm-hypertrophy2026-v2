@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stage 10 - transcript quantification (Salmon 2.8.0, pinned in
+# Stage 10 - transcript quantification (Salmon 2.14.0, pinned in
 # envs/environment_qc_align.yml).
 #
 # Builds a decoy-aware gentrome index (transcripts concatenated with the

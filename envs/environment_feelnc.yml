@@ -5,11 +5,13 @@
 # the other environments need, it does not solve at all; with flexible priority
 # it solves on its own (perl 5.26.2, bioperl 1.7.2, r-base 4.0.3 for the
 # codpot random forest). It therefore lives in its own environment and is
-# created with --channel-priority flexible (create_envs.sh and the Dockerfile
-# do this).
+# created with --channel-priority flexible (the Dockerfile does this).
 #
-# Capture what resolved with:
-#     conda env export --no-builds -n env_feelnc > envs/environment_feelnc.lock.yml
+# Built only inside the Docker image (Dockerfile); there is no host conda route.
+# Every tool is pinned to the newest bioconda/conda-forge release that solves
+# together with the rest of this environment, checked 21 Dec 2026 (B. Borges,
+# 21 Dec 2026: Docker only, latest versions). The image writes what resolved,
+# dependencies included, to /opt/suz-env/envs/environment_feelnc.lock.yml.
 name: env_feelnc
 channels:
   - conda-forge

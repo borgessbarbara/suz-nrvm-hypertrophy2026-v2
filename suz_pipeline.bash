@@ -28,6 +28,7 @@ BASH_DIR="$REPO_ROOT/scripts/bash"
 LONGRNA_SAMPLES="$REPO_ROOT/metadata/longRNA_samples.tsv"
 SMALLRNA_SAMPLES="$REPO_ROOT/metadata/smallRNA_samples.tsv"
 FASTQ_MANIFEST="$REPO_ROOT/metadata/fastq_manifest.tsv"
+FASTQ_DIR=""
 GENOME_FASTA=""
 GTF=""
 THREADS=16
@@ -47,6 +48,8 @@ Inputs
   --longrna-samples FILE    default metadata/longRNA_samples.tsv
   --smallrna-samples FILE   default metadata/smallRNA_samples.tsv
   --fastq-manifest FILE     default metadata/fastq_manifest.tsv
+  --fastq-dir DIR           folder holding the long-RNA FASTQs (file names from
+                            the sheet); default: the sheet paths as written
   --genome-fasta FILE       default: built by stage 00 (GRCr8 primary assembly)
   --gtf FILE                default: downloaded by stage 00 (GRCr8.115)
   --skip-download-refs      do not run stage 00
@@ -75,6 +78,7 @@ while [ $# -gt 0 ]; do
     --longrna-samples) LONGRNA_SAMPLES="$2"; shift 2 ;;
     --smallrna-samples) SMALLRNA_SAMPLES="$2"; shift 2 ;;
     --fastq-manifest) FASTQ_MANIFEST="$2"; shift 2 ;;
+    --fastq-dir) FASTQ_DIR="$2"; shift 2 ;;
     --genome-fasta) GENOME_FASTA="$2"; shift 2 ;;
     --gtf) GTF="$2"; shift 2 ;;
     --skip-download-refs) SKIP_DOWNLOAD=1; shift ;;
@@ -101,7 +105,7 @@ mkdir -p "$OUT" "$OUT/logs"
 
 export SAMPLE_SHEET="$LONGRNA_SAMPLES"
 export SMALLRNA_SAMPLE_SHEET="$SMALLRNA_SAMPLES"
-export FASTQ_MANIFEST GENOME_FASTA GTF_FILE="$GTF" THREADS
+export FASTQ_DIR FASTQ_MANIFEST GENOME_FASTA GTF_FILE="$GTF" THREADS
 export RESULTS_DIR="$OUT"
 
 # stage number -> script

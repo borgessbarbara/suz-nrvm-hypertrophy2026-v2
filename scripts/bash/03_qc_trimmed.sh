@@ -1,53 +1,35 @@
 #!/usr/bin/env bash
-# Stage 03 - quality control on the trimmed FASTQ files (FastQC).
+# Stage 03 - quality control on the trimmed long-RNA reads (FastQC).
 #
-# Writes one HTML/ZIP report pair per trimmed file, for comparison against the
-# stage 01 reports.
+# Reads the stage 02 files of the samples in the sheet, for comparison
+# against the stage 01 reports.
 #
 # Usage:  bash scripts/bash/03_qc_trimmed.sh
-# Env:    TRIM_OUTPUT, QC_TRIMMED, THREADS
+# Env:    SAMPLE_SHEET, TRIM_OUTPUT, QC_TRIMMED, THREADS
 #
 # Next: 04_align_hisat2.sh
 
 set -euo pipefail
 
-# Source conda activation helper
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
+source "$SCRIPT_DIR/_samples.sh"
 
-# Configuration (from environment or defaults)
-TRIM_OUTPUT="${TRIM_OUTPUT:-results/02_trimmed_fastq}"
 THREADS="${THREADS:-8}"
-QC_TRIMMED="${QC_TRIMMED:-results/03_fastqc_trimmed}"
+TRIM_OUTPUT="${TRIM_OUTPUT:-${RESULTS_DIR:-results}/02_trimmed_fastq}"
+QC_TRIMMED="${QC_TRIMMED:-${RESULTS_DIR:-results}/03_fastqc_trimmed}"
 
-# Ensure output directory exists
+FASTQ_FILES=()
+for id in "${LONGRNA_IDS[@]}"; do
+  FASTQ_FILES+=("$TRIM_OUTPUT/${id}_1_trimmed.fastq.gz" "$TRIM_OUTPUT/${id}_2_trimmed.fastq.gz")
+done
+require_files "${FASTQ_FILES[@]}"
+
 mkdir -p "$QC_TRIMMED"
+echo "[INFO] Stage 03: FastQC on ${#FASTQ_FILES[@]} trimmed files"
+echo "[INFO]   input  : $TRIM_OUTPUT"
+echo "[INFO]   output : $QC_TRIMMED"
 
-echo "[INFO] FastQC Stage 03: Trimmed FASTQ Quality Control"
-echo "[INFO] Input directory: $TRIM_OUTPUT"
-echo "[INFO] Output directory: $QC_TRIMMED"
-echo "[INFO] Threads: $THREADS"
-echo ""
+fastqc --threads "$THREADS" --outdir "$QC_TRIMMED" "${FASTQ_FILES[@]}"
 
-# Find all trimmed FASTQ files
-FASTQ_FILES=$(find "$TRIM_OUTPUT" -maxdepth 1 \( -name "*_trimmed.fastq*" \) 2>/dev/null | sort)
-
-if [ -z "$FASTQ_FILES" ]; then
-  echo "[WARNING] No trimmed FASTQ files found in $TRIM_OUTPUT"
-  echo "[INFO] Did stage 02 (fastp) complete successfully?"
-  exit 1
-fi
-
-# Count files
-FILE_COUNT=$(echo "$FASTQ_FILES" | wc -l)
-echo "[INFO] Found $FILE_COUNT trimmed FASTQ file(s) to process"
-echo ""
-
-# Run FastQC on all trimmed files
-fastqc \
-  --threads "$THREADS" \
-  --outdir "$QC_TRIMMED" \
-  $FASTQ_FILES
-
-echo "[INFO] FastQC Stage 03 complete"
-echo "[INFO] Results saved to: $QC_TRIMMED"
+echo "[INFO] Stage 03 complete"

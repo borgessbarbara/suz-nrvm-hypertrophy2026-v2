@@ -69,6 +69,10 @@ there: the three Cytoscape GRN edge exports, TFLink v1.0 "All", miRBase
 still missing). Each stage that needs a missing input fails with a pointer
 rather than guessing.
 
+Stages 01-05 take the long-RNA samples from `metadata/longRNA_samples.tsv`
+(all 16, excluded libraries included). Pass `--fastq-dir DIR` if the FASTQs
+are not at the paths written in the sheet; the file names are kept.
+
 For stage 11, set `SMALLRNA_FASTQ_DIR` (the small-RNA FASTQs) and `MIRGE_LIB`
 (the miRge3.0 library directory).
 
@@ -191,10 +195,10 @@ script's header. Nothing has a path baked in.
 | # | Script | Env | What it does |
 |---|---|---|---|
 | 00 | `00_download_references.sh` | qc_align | GRCr8 primary-assembly FASTA + GRCr8.115 GTF |
-| 01 | `01_qc_raw.sh` | qc_align | FastQC on raw reads |
+| 01 | `01_qc_raw.sh` | qc_align | FastQC on raw reads (samples from the long-RNA sheet) |
 | 02 | `02_trim_fastp.sh` | qc_align | fastp trimming |
 | 03 | `03_qc_trimmed.sh` | qc_align | FastQC on trimmed reads |
-| 04 | `04_align_hisat2.sh` | qc_align | HISAT2 index + alignment (`--dta-cufflinks`) |
+| 04 | `04_align_hisat2.sh` | qc_align | HISAT2 index (rebuilt if the genome changes) + alignment (`--dta-cufflinks`) |
 | 05 | `05_sort_index_bam.sh` | qc_align | samtools sort and index |
 | 06 | `06_stringtie_assemble_merge.sh` | qc_align | StringTie per sample, then `--merge` |
 | 07 | `07_gffcompare.sh` | qc_align | class codes and the `.tmap` |

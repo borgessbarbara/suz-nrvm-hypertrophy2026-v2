@@ -1,52 +1,35 @@
 #!/usr/bin/env bash
-# Stage 01 - quality control on the raw FASTQ files (FastQC).
+# Stage 01 - quality control on the raw long-RNA FASTQ files (FastQC).
 #
-# Writes one HTML/ZIP report pair per input file.
+# Runs on every sample in the long-RNA sheet, excluded libraries included:
+# exclusion is applied at quantification and DE, not here.
 #
 # Usage:  bash scripts/bash/01_qc_raw.sh
-# Env:    FASTQ_DIR, QC_OUTPUT, THREADS
+# Env:    SAMPLE_SHEET, FASTQ_DIR, QC_OUTPUT, THREADS
 #
 # Next: 02_trim_fastp.sh
 
 set -euo pipefail
 
-# Source conda activation helper
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
+source "$SCRIPT_DIR/_samples.sh"
 
-# Configuration (from environment or defaults)
-FASTQ_DIR="${FASTQ_DIR:-.}"
 THREADS="${THREADS:-8}"
-QC_OUTPUT="${QC_OUTPUT:-results/01_fastqc_raw}"
+QC_OUTPUT="${QC_OUTPUT:-${RESULTS_DIR:-results}/01_fastqc_raw}"
 
-# Ensure output directory exists
+FASTQ_FILES=()
+for id in "${LONGRNA_IDS[@]}"; do
+  FASTQ_FILES+=("$(fastq_path "$id" 1)" "$(fastq_path "$id" 2)")
+done
+require_files "${FASTQ_FILES[@]}"
+
 mkdir -p "$QC_OUTPUT"
+echo "[INFO] Stage 01: FastQC on ${#LONGRNA_IDS[@]} samples (${#FASTQ_FILES[@]} files)"
+echo "[INFO]   sample sheet : $SAMPLE_SHEET"
+echo "[INFO]   FASTQ dir    : ${FASTQ_DIR:-paths as written in the sheet}"
+echo "[INFO]   output       : $QC_OUTPUT"
 
-echo "[INFO] FastQC Stage 01: Raw FASTQ Quality Control"
-echo "[INFO] Input directory: $FASTQ_DIR"
-echo "[INFO] Output directory: $QC_OUTPUT"
-echo "[INFO] Threads: $THREADS"
-echo ""
+fastqc --threads "$THREADS" --outdir "$QC_OUTPUT" "${FASTQ_FILES[@]}"
 
-# Find all FASTQ files (both .fastq and .fastq.gz formats)
-FASTQ_FILES=$(find "$FASTQ_DIR" -maxdepth 1 \( -name "*.fastq" -o -name "*.fastq.gz" -o -name "*.fq" -o -name "*.fq.gz" \) 2>/dev/null | sort)
-
-if [ -z "$FASTQ_FILES" ]; then
-  echo "[WARNING] No FASTQ files found in $FASTQ_DIR"
-  echo "[INFO] Skipping FastQC (no files to process)"
-  exit 0
-fi
-
-# Count files
-FILE_COUNT=$(echo "$FASTQ_FILES" | wc -l)
-echo "[INFO] Found $FILE_COUNT FASTQ file(s) to process"
-echo ""
-
-# Run FastQC on all files
-fastqc \
-  --threads "$THREADS" \
-  --outdir "$QC_OUTPUT" \
-  $FASTQ_FILES
-
-echo "[INFO] FastQC Stage 01 complete"
-echo "[INFO] Results saved to: $QC_OUTPUT"
+echo "[INFO] Stage 01 complete"

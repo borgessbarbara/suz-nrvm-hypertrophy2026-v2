@@ -1992,25 +1992,9 @@ all_lnc_lfc <- all_lnc_lfc[!is.na(all_lnc_lfc)]
 L_lnc <- max(abs(all_lnc_lfc))
 L_lnc <- ceiling(L_lnc * 10) / 10
 
-# 6h lncRNAs (conocidas + novel)
-p_lnc_6h <- make_volcano(
-  df = res6_full,
-  biotype_filter = quote(grepl("lnc", gene_biotype, ignore.case = TRUE) | source == "novel"),
-  lfc_cut = 0.5,
-  xlim_range = L_lnc,
-  title = "NE vs Ctrl 6h – lncRNAs (known + novel)",
-  outfile = "Volcano_NE_vs_Ctrl_6h_lncRNA.png"
-)
-
-# 24h lncRNAs (conocidas + novel)
-p_lnc_24h <- make_volcano(
-  df = res24_full,
-  biotype_filter = quote(grepl("lnc", gene_biotype, ignore.case = TRUE) | source == "novel"),
-  lfc_cut = 0.5,
-  xlim_range = L_lnc,
-  title = "NE vs Ctrl 24h – lncRNAs (known + novel)",
-  outfile = "Volcano_NE_vs_Ctrl_24h_lncRNA.png"
-)
+# The original called make_volcano() here, before defining it, with an
+# argument (xlim_range) the definition below does not take. Both lncRNA
+# volcanoes are drawn after the definition, to the same file names.
 
 x_axis_limit <- 15
 
@@ -2150,131 +2134,103 @@ library(stringr)
 library(clusterProfiler)
 library(org.Rn.eg.db)   # Para rata; cambia a org.Mm.eg.db u org.Hs.eg.db si corresponde
 
-## ==== 1. Leer archivo de GSEA ====
-# Cambia el nombre del archivo por el tuyo
-kegg_dir  <- file.path(out_dir, "GSEA_results")   # written by compare_times() above
-gsea_file <- file.path(kegg_dir, "KEGG_6h_vs_24h_Shared.txt")
+## ==== 1-5. core_enrichment ENTREZID -> SYMBOL, for Shared, Only6h and Only24h ====
+# The original ran these steps on KEGG_6h_vs_24h_Shared.txt only and then
+# reused that table for the "no shared" long format, which selects NES and
+# p.adjust: columns the Shared table does not have (it has NES_6h, NES_24h,
+# p.adjust_6h, p.adjust_24h), so the stage stopped there, and the Only6h long
+# format that R05, R09, R14 and R24 read was never written. The same steps now
+# run once per table. Columns kept are the original's: the Shared select for
+# Shared, the "no shared" select for Only6h and Only24h.
+kegg_dir <- file.path(out_dir, "GSEA_results")   # written by compare_times() above
 
-gsea_res <- read.delim(
-  gsea_file,
-  header = TRUE,
-  stringsAsFactors = FALSE,
-  check.names = FALSE
-)
+kegg_core_symbols <- function(set) {
+  ## 1. Leer archivo de GSEA
+  gsea_file <- file.path(kegg_dir, paste0("KEGG_6h_vs_24h_", set, ".txt"))
+  gsea_res <- read.delim(
+    gsea_file,
+    header = TRUE,
+    stringsAsFactors = FALSE,
+    check.names = FALSE
+  )
+  stopifnot("core_enrichment" %in% colnames(gsea_res))
+  # a single-gene core_enrichment or an empty table would not read as character
+  gsea_res$core_enrichment <- as.character(gsea_res$core_enrichment)
 
-# Verifica que exista la columna core_enrichment
-stopifnot("core_enrichment" %in% colnames(gsea_res))
+  ## 2. Todos los ENTREZID únicos del core_enrichment
+  all_entrez <- gsea_res$core_enrichment %>%
+    na.omit() %>%
+    strsplit("/") %>%
+    unlist() %>%
+    unique()
+  message("[R02] KEGG ", set, ": ", nrow(gsea_res), " pathways, ",
+          length(all_entrez), " core genes")
 
-## ==== 2. Obtener todos los ENTREZID únicos del core_enrichment ====
-all_entrez <- gsea_res$core_enrichment %>%
-  na.omit() %>%
-  strsplit("/") %>%
-  unlist() %>%
-  unique()
-
-length(all_entrez)
-head(all_entrez)
-
-## ==== 3. Mapear ENTREZID -> SYMBOL (gene symbol) ====
-# Para rata: OrgDb = org.Rn.eg.db
-id_map <- bitr(
-  all_entrez,
-  fromType = "ENTREZID",
-  toType   = "SYMBOL",
-  OrgDb    = org.Rn.eg.db
-)
-
-# Crear un vector nombrado: nombres = ENTREZID, valores = SYMBOL
-entrez2symbol <- id_map$SYMBOL
-names(entrez2symbol) <- id_map$ENTREZID
-
-# Si hay IDs sin symbol, los dejamos con el mismo ID como fallback
-missing_ids <- setdiff(all_entrez, names(entrez2symbol))
-if (length(missing_ids) > 0) {
-  entrez2symbol[missing_ids] <- missing_ids
-}
-
-## ==== 4. ARCHIVO 1: misma tabla GSEA + core_enrichment en SYMBOL separado por "/" ====
-
-gsea_res_symbols <- gsea_res %>%
-  mutate(
-    core_enrichment_symbol = sapply(
-      strsplit(core_enrichment, "/"),
-      function(x) paste(entrez2symbol[x], collapse = "/")
+  ## 3. ENTREZID -> SYMBOL (rata: org.Rn.eg.db)
+  entrez2symbol <- character(0)
+  if (length(all_entrez)) {
+    id_map <- bitr(
+      all_entrez,
+      fromType = "ENTREZID",
+      toType   = "SYMBOL",
+      OrgDb    = org.Rn.eg.db
     )
+    entrez2symbol <- id_map$SYMBOL
+    names(entrez2symbol) <- id_map$ENTREZID
+  }
+  # IDs sin symbol se quedan con el mismo ID como fallback
+  missing_ids <- setdiff(all_entrez, names(entrez2symbol))
+  if (length(missing_ids) > 0) {
+    entrez2symbol[missing_ids] <- missing_ids
+  }
+
+  ## 4. ARCHIVO 1: tabla GSEA + core_enrichment en SYMBOL separado por "/"
+  gsea_res_symbols <- gsea_res %>%
+    mutate(
+      core_enrichment_symbol = vapply(
+        strsplit(core_enrichment, "/"),
+        function(x) paste(entrez2symbol[x], collapse = "/"),
+        character(1)
+      )
+    )
+  write.table(
+    gsea_res_symbols,
+    file = file.path(kegg_dir, paste0("KEGG_6h_vs_24h_", set, "_with_core_symbols.txt")),
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE
   )
 
-# Guardar archivo 1
-write.table(
-  gsea_res_symbols,
-  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_with_core_symbols.txt"),
-  sep = "\t",
-  quote = FALSE,
-  row.names = FALSE
-)
+  ## 5. ARCHIVO 2: formato largo, un gen por fila con proceso
+  keep_cols <- if (set == "Shared") {
+    c("ID", "Description", "NES_6h", "NES_24h", "pvalue", "p.adjust_6h", "p.adjust_24h")
+  } else {
+    c("ID", "Description", "NES", "pvalue", "p.adjust")
+  }
+  core_long <- gsea_res_symbols %>%
+    dplyr::select(dplyr::all_of(c(keep_cols, "core_enrichment_symbol"))) %>%
+    dplyr::mutate(
+      core_enrichment_symbol = as.character(.data[["core_enrichment_symbol"]])
+    ) %>%
+    dplyr::filter(
+      !is.na(.data[["core_enrichment_symbol"]]),
+      .data[["core_enrichment_symbol"]] != ""
+    ) %>%
+    tidyr::separate_rows(core_enrichment_symbol, sep = "/") %>%
+    dplyr::rename(gene_symbol = core_enrichment_symbol) %>%
+    dplyr::arrange(ID, Description, gene_symbol)
 
-## ==== 5. ARCHIVO 2: formato largo, un gen por fila con proceso ====
-# Aquí dejamos por fila: ID (KEGG), Description (proceso),
-# ENTREZID, gene_symbol (SYMBOL) y lo que más quieras conservar (ej. NES, pvalue)
+  write.table(
+    core_long,
+    file = file.path(kegg_dir, paste0("KEGG_6h_vs_24h_", set, "_long_format_SYMBOLS.txt")),
+    sep = "\t",
+    row.names = FALSE,
+    quote = FALSE
+  )
+  invisible(core_long)
+}
 
-library(dplyr)
-library(tidyr)
-library(readr)
-
-##opción de llamado
-gsea_res <- read_tsv(
-  file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_with_core_symbols.txt"),
-  show_col_types = FALSE
-)
-
-# === 2. Generar formato largo ===
-core_long <- gsea_res %>%
-  dplyr::select(ID, Description, NES_6h, NES_24h, pvalue, p.adjust_6h, p.adjust_24h, core_enrichment_symbol) %>%
-  dplyr::mutate(
-    core_enrichment_symbol = as.character(.data[["core_enrichment_symbol"]])
-  ) %>%
-  dplyr::filter(
-    !is.na(.data[["core_enrichment_symbol"]]),
-    .data[["core_enrichment_symbol"]] != ""
-  ) %>%
-  tidyr::separate_rows(core_enrichment_symbol, sep = "/") %>%
-  dplyr::rename(gene_symbol = core_enrichment_symbol) %>%
-  dplyr::arrange(ID, Description, gene_symbol)
-
-# === 3. Guardar archivo ===
-write.table(
-  core_long,
-  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"),
-  sep = "\t",
-  row.names = FALSE,
-  quote = FALSE
-)
-
-##Para los no shareds
-core_long <- gsea_res %>%
-  dplyr::select(ID, Description, NES, pvalue, p.adjust, core_enrichment_symbol) %>%
-  # Forzamos a character la columna, usando .data para evitar problemas de búsqueda
-  dplyr::mutate(
-    core_enrichment_symbol = as.character(.data[["core_enrichment_symbol"]])
-  ) %>%
-  dplyr::filter(
-    !is.na(.data[["core_enrichment_symbol"]]),
-    .data[["core_enrichment_symbol"]] != ""
-  ) %>%
-  # separate_rows sí puede usar el nombre de la columna directamente
-  tidyr::separate_rows(core_enrichment_symbol, sep = "/") %>%
-  dplyr::rename(gene_symbol = core_enrichment_symbol) %>%
-  dplyr::arrange(ID, Description, gene_symbol)
-
-# Guardar el archivo
-write.table(
-  core_long,
-  file = file.path(kegg_dir, "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"),
-  sep = "\t",
-  row.names = FALSE,
-  quote = FALSE
-)
-
+for (kegg_set in c("Shared", "Only6h", "Only24h")) kegg_core_symbols(kegg_set)
 
 ###versión con las cuentas crudas
 library(tximport)

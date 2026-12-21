@@ -761,6 +761,25 @@ and written to `GSEA_results/`, where `compare_times()` writes the KEGG tables.
 `col_names = c(...)`, which turned the header into a data row. They are now
 read with their header.
 
+**Fixed — two places where the original stops** (B. Borges, 21 Dec 2026). Both
+are in `Integrated_Bulk_v3_6_24h.R` as received (`:1896-1913`, `:2055-2177`)
+and only ran interactively, out of order.
+
+- The first two lncRNA volcano calls ran before `make_volcano()` was defined
+  and passed `xlim_range`, which the definition does not take. They are
+  removed. The same two volcanoes are drawn after the definition, to the same
+  file names, so no output is lost.
+- The KEGG symbol step ran on `KEGG_6h_vs_24h_Shared.txt` only; the "no shared"
+  long format then selected `NES` and `p.adjust` from that Shared table, which
+  has `NES_6h`/`NES_24h` and `p.adjust_6h`/`p.adjust_24h` instead.
+  `KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt`, read by R05, R09, R14 and
+  R24, was never written. The steps are now one function run on Shared,
+  Only6h and Only24h, each keeping the original's columns (the Shared select
+  for Shared, the "no shared" select for the other two). A single-gene
+  `core_enrichment` or an empty table is read as character so `strsplit()`
+  does not fail. New intermediates: `KEGG_6h_vs_24h_Only6h_with_core_symbols.txt`
+  and `…_Only24h_with_core_symbols.txt`.
+
 **Changed — one replicate numbering across every sheet.** Two incompatible
 schemes were in `metadata/` at once, and `fastq_manifest.tsv` disagreed with
 itself: its long-RNA rows used one, its small-RNA rows the other, which is also

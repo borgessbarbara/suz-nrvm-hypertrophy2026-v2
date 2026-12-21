@@ -46,6 +46,12 @@ stage	direction	filename	note
 03	out	miRNA_DE_NE_vs_Ctrl_6h_for_miRWalk.txt
 03	out	miRNA_DE_NE_vs_Ctrl_24h_for_miRWalk.txt
 03	out	DE_miRNA_Significant_only_NE24.txt
+03	out	miRNAs_UP_6hr.txt	IntaRNA miRNA list for R14; --mirna-list-source picks the DE table
+03	out	miRNAs_DOWN_6hr.txt	IntaRNA miRNA list for R14; --mirna-list-source picks the DE table
+03	out	miRNAs_UP_24hr.txt	IntaRNA miRNA list for R14; --mirna-list-source picks the DE table
+03	out	miRNAs_DOWN_24hr.txt	IntaRNA miRNA list for R14; --mirna-list-source picks the DE table
+03	out	miRNA_lists_vs_miRWalk_history.tsv	both list rules compared with the miRNAs in the supplied miRWalk outputs
+03	out	miRNA_Mfuzz_clusters.csv	written and re-read by R03 (miRNA_Mfuzz_temporal/)
 03	out	miR.Counts_C6_NE6_3v3_new.csv	built from bash 11 output by sample name; the historical 3v3 matrix name
 03	out	miR.Counts_C24_NE24_3v3_new.csv	built from bash 11 output by sample name; the historical 3v3 matrix name
 03	out	miRNA_3v3_sample_map.csv	sample_id -> <condition>_rep<replicate> alias used by every R03 section

@@ -678,9 +678,17 @@ at padj < 0.05 and |log2FC| ≥ 0.5.
 and PCA. Rat miRBase has ~764 mature miRNAs, below `vst()`'s default `nsub =
 1000`, so `vst()` stops. The DE itself does not use the transform.
 
-**Changed:** the LRT and Mfuzz outputs and every re-read of the DE tables are
-under `--out-dir`; they had been written to and read from the working
-directory.
+**Changed:** the LRT and Mfuzz outputs and every re-read of the DE tables
+(including the Mfuzz clusters read in the last section) are under `--out-dir`;
+they had been written to and read from the working directory.
+
+**Added — the IntaRNA miRNA lists.** `miRNAs_{UP,DOWN}_{6,24}hr.txt` were made by
+hand and no script wrote them. R03 now writes them to
+`<out>/miRNA_lists_for_IntaRNA/` from the per-time-point DE tables (default) or
+the miRWalk export lists (`--mirna-list-source mirwalk_export`). IDs joined
+with `/` are split into single miRBase IDs. Both rules are compared with the
+miRNAs in the supplied miRWalk outputs in
+`miRNA_lists_vs_miRWalk_history.tsv`. `OPEN_ISSUES.md` §6.3.
 
 **Not changed, open:** ComBat_seq on the miRNA counts. Seba's decision removed
 it from circRNA only; batch is now the replicate index, which no longer matches
@@ -870,7 +878,7 @@ accepted under the stage 09 name or the historical one.
 
 `data/external/` holds `mature.fa` and 9 of the 12 miRWalk files; the three
 6 h-Up files are missing, so that combination is skipped. The four
-`miRNAs_{UP,DOWN}_{6,24}hr.txt` lists it reads have no producer
+`miRNAs_{UP,DOWN}_{6,24}hr.txt` lists it reads are now written by R03
 (`OPEN_ISSUES.md` §6.3). The miRWalk settings (score ≥ 0.95,
 3'UTR/5'UTR/CDS, miRDB support) agree with the Methods.
 

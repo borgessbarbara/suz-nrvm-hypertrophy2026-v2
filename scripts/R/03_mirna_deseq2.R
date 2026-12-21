@@ -32,7 +32,13 @@ source(file.path(.here, "lib", "plotting.R"))
                 help = paste("small-RNA sample sheet; its include_final_analysis",
                              "column picks the 3-vs-3 libraries",
                              "[default $SMALLRNA_SAMPLE_SHEET, else",
-                             "metadata/smallRNA_samples.tsv]"))),
+                             "metadata/smallRNA_samples.tsv]")),
+    make_option("--mirna-list-source", type = "character", default = "per_timepoint",
+                help = paste("DE table the four miRNAs_{UP,DOWN}_{6,24}hr.txt lists",
+                             "are built from: per_timepoint (DE_miRNA_Up/Down_NE*,",
+                             "the tables R14, R21 and R24 use) or mirwalk_export",
+                             "(miRNA_DE_NE_vs_Ctrl_*_for_miRWalk.txt)",
+                             "[default %default]"))),
   description = "\nR03: miRNA DESeq2 at 6 h and 24 h, temporal classification and the miRWalk export tables\nPorted from miRNAs_6_24.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
@@ -650,7 +656,87 @@ run_mirna_de_timepoint <- function(tp) {
   invisible(resdata)
 }
 
-for (.tp in c("6h", "24h")) run_mirna_de_timepoint(.tp)
+de_per_tp <- lapply(c("6h", "24h"), run_mirna_de_timepoint)
+names(de_per_tp) <- c("6h", "24h")
+
+# --- miRNA lists for the IntaRNA query FASTAs -------------------------------
+# R14 turns miRNAs_{UP,DOWN}_{6,24}hr.txt (one miRNA ID per line) into the
+# query FASTAs of bash stages 12 and 16. No script in any package wrote these
+# four files; they were made by hand. They are built here from one of two DE
+# definitions in this stage (--mirna-list-source):
+#   per_timepoint  (default) DE_miRNA_Up/Down_NE{6,24}.txt above. R14, R21 and
+#                  R24 classify miRNA direction from these tables, so the
+#                  IntaRNA queries and the triplet filter use the same miRNAs.
+#   mirwalk_export miRNA_DE_NE_vs_Ctrl_{6h,24h}_for_miRWalk.txt (section 1,
+#                  multifactorial model), the lists prepared for miRWalk.
+# Which one the authors used is not recorded. The supplied miRWalk outputs
+# (data/external/) show which miRNAs were submitted for UP24, DOWN24 and
+# DOWN6, so both definitions are compared against them in
+# miRNA_lists_vs_miRWalk_history.tsv. A miRNA with no target passing the
+# miRWalk score cut-off is absent from those files, so the historical sets are
+# a lower bound: a matching rule contains all of them.
+list_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_lists_for_IntaRNA"))
+list_source <- match.arg(.opt$`mirna-list-source`, c("per_timepoint", "mirwalk_export"))
+
+split_mirna_ids <- function(x) {
+  # miRge3.0 may join miRNAs that share a mature sequence with "/" (not
+  # verified on this dataset); R14 needs single miRBase IDs.
+  x <- trimws(unlist(strsplit(as.character(x), "/", fixed = TRUE)))
+  sort(unique(x[!is.na(x) & nzchar(x)]))
+}
+
+mirna_sets <- list(
+  per_timepoint = list(
+    "6h"  = list(UP   = de_per_tp[["6h"]]$miRNA_id[de_per_tp[["6h"]]$status == "Upregulated"],
+                 DOWN = de_per_tp[["6h"]]$miRNA_id[de_per_tp[["6h"]]$status == "Downregulated"]),
+    "24h" = list(UP   = de_per_tp[["24h"]]$miRNA_id[de_per_tp[["24h"]]$status == "Upregulated"],
+                 DOWN = de_per_tp[["24h"]]$miRNA_id[de_per_tp[["24h"]]$status == "Downregulated"])),
+  mirwalk_export = list(
+    "6h"  = list(UP   = mi_6h_DE$miRNA_id[mi_6h_DE$direction == "UP"],
+                 DOWN = mi_6h_DE$miRNA_id[mi_6h_DE$direction == "DOWN"]),
+    "24h" = list(UP   = mi_24h_DE$miRNA_id[mi_24h_DE$direction == "UP"],
+                 DOWN = mi_24h_DE$miRNA_id[mi_24h_DE$direction == "DOWN"])))
+mirna_sets <- rapply(mirna_sets, split_mirna_ids, how = "replace")
+
+for (.tp in c("6h", "24h")) {
+  for (.dir in c("UP", "DOWN")) {
+    ids <- mirna_sets[[list_source]][[.tp]][[.dir]]
+    f <- file.path(list_dir, sprintf("miRNAs_%s_%shr.txt", .dir, sub("h$", "", .tp)))
+    writeLines(ids, f)
+    message("[R03] ", basename(f), ": ", length(ids), " miRNAs (", list_source, ")")
+  }
+}
+
+# Comparison with the miRNAs present in the supplied miRWalk outputs.
+history_rows <- list()
+for (.tp in c("6h", "24h")) {
+  for (.dir in c("UP", "DOWN")) {
+    tag <- paste0(.dir, sub("h$", "", .tp))
+    hist_files <- vapply(sprintf("miRWalk_miRNA_Targets_%s_%s.csv", c("3UTR", "5UTR", "CDS"), tag),
+                         function(f) find_input(f, in_dir = base_dir, optional = TRUE),
+                         character(1))
+    hist_files <- hist_files[!is.na(hist_files)]
+    hist_ids <- if (length(hist_files)) {
+      sort(unique(unlist(lapply(hist_files, function(f)
+        readr::read_csv(f, show_col_types = FALSE, col_select = 1)[[1]]))))
+    } else character()
+    for (.src in names(mirna_sets)) {
+      gen <- mirna_sets[[.src]][[.tp]][[.dir]]
+      history_rows[[length(history_rows) + 1]] <- tibble(
+        list = sprintf("miRNAs_%s_%shr.txt", .dir, sub("h$", "", .tp)),
+        rule = .src,
+        written = .src == list_source,
+        n_generated = length(gen),
+        n_miRWalk_history = length(hist_ids),
+        n_history_in_generated = sum(hist_ids %in% gen),
+        history_missing_from_generated = paste(setdiff(hist_ids, gen), collapse = ","),
+        miRWalk_files_found = length(hist_files))
+    }
+  }
+}
+write.table(bind_rows(history_rows),
+            file.path(list_dir, "miRNA_lists_vs_miRWalk_history.tsv"),
+            sep = "\t", quote = FALSE, row.names = FALSE)
 
 #####tiempo análisis
 # miRNA_temporal_summary.R

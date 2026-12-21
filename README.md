@@ -228,7 +228,7 @@ no stage reads a file a later stage produces.
 |---|---|---|
 | 01 | `transcriptome_metadata_annotation` | the `meta_*` tables — **the only biomaRt call** |
 | 02 | `deseq2_mRNA_lncRNA` | mRNA/lncRNA DE, temporal phases, correlations |
-| 03 | `mirna_deseq2` | miRNA DE and temporal tables |
+| 03 | `mirna_deseq2` | miRNA DE and temporal tables, the four IntaRNA miRNA lists |
 | 04 | `circRNA_annotation_merge` | locus merge, unfiltered BSJ matrix — **RECONSTRUCTED** |
 | 04b | `circRNA_de_temporal` | circRNA DE and exports — **RECONSTRUCTED** |
 | 05 | `tf_kegg_integration` | **Fig 4A-B** |

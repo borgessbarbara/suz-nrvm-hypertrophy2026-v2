@@ -1,0 +1,14 @@
+resource	status	note
+TFLink_All.tsv	NOT FOUND	Prior records confirm TFLink All = small-scale + large-scale evidence, but exact file was not found in Library/current uploads.
+GRN_NE06_NORA_only_6h_GO_default_edge.csv	NOT FOUND	Exact filename recovered from final TF/KEGG script.
+GRN_NE24_NORA_only_24h_go_default_edge.csv	NOT FOUND	Exact filename recovered from final TF/KEGG script.
+Merged_Network_6_24_default_edge.csv	NOT FOUND	Exact filename recovered from final TF/KEGG script.
+miRWalk_miRNA_Targets_3UTR_DOWN6.csv	RECOVERED	Included in this package.
+miRWalk_miRNA_Targets_5UTR_DOWN6.csv	RECOVERED	Included in this package.
+miRWalk_miRNA_Targets_CDS_DOWN6.csv	RECOVERED	Included in this package.
+remaining 9 miRWalk region/direction/state files	NOT FOUND AS STANDALONE FILES	Names are referenced by scripts/supplementary tables, but raw standalone files were not located.
+mature.fa	NOT FOUND	Original script references mature.fa, but the actual file/checksum and exact miRBase release were not found.
+DESmetadata_24h.csv	NOT FOUND	Referenced by surviving 24 h miRge command.
+6 h miRge command	NOT FOUND EXACTLY	A clearly labeled reconstructed template is included; do not treat it as original provenance without run.log/history confirmation.
+24 h miRge command	RECOVERED	Original command notes included; uses -lib, -on rat, -db mirbase and DESmetadata_24h.csv.
+ComBat_seq final circRNA DE	NO EVIDENCE FOR FINAL USE	Historical notebooks used it, but final circRNA script did not. Current decision: omit unless reproducibly demonstrated.

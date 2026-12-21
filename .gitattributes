@@ -27,3 +27,7 @@
 # against it is the ported stage's doing, not a line-ending artifact.
 archive/**     linguist-vendored
 provenance/**  linguist-vendored
+
+# Recovered external inputs are kept byte-for-byte as received (several carry
+# CRLF and a UTF-8 BOM), so their md5s match the files S. Urquiza sent.
+data/external/** -text

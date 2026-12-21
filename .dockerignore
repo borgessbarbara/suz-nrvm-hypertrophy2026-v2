@@ -28,6 +28,6 @@ Thumbs.db
 # Local Claude Code state
 .claude/
 
-# archive/ is deliberately NOT excluded. It is only 1.5 MB, and 90 of the 104
+# archive/ is deliberately NOT excluded. It is only 1.5 MB, and 96 of the 127
 # files in metadata/frozen_inputs_checksums.tsv live there - without it
 # `make_checksums.sh --verify` fails inside the container.

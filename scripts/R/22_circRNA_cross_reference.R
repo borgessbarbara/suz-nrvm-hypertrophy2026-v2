@@ -485,6 +485,13 @@ cross_ncRNA_modules <- hc_duplexes %>%
 
 # 6. Read raw miRWalk targets for the selected circRNA-associated miRNAs
 raw_mirwalk_files <- find_pattern("^miRWalk_miRNA_Targets_.*\\.csv$")
+# data/external/ supplies any target file not produced under --in-dir
+.ext <- suz_external_dir()
+if (!is.na(.ext) && dir.exists(.ext)) {
+  .ext_files <- list.files(.ext, full.names = TRUE, pattern = "^miRWalk_miRNA_Targets_.*\\.csv$")
+  raw_mirwalk_files <- c(raw_mirwalk_files,
+                         .ext_files[!basename(.ext_files) %in% basename(raw_mirwalk_files)])
+}
 
 infer_timepoint_from_filename <- function(filename) {
   case_when(
@@ -497,7 +504,8 @@ infer_timepoint_from_filename <- function(filename) {
 read_mirwalk <- function(path) {
   x <- read_auto(path)
   if (nrow(x) == 0) return(empty_targets())
-  mir_col <- choose_col(x, c("miRNA", "mirna", "miRNA_name", "mature_miRNA"))
+  # miRWalk exports name the miRNA column mirnaid
+  mir_col <- choose_col(x, c("miRNA", "mirna", "mirnaid", "miRNA_name", "mature_miRNA"))
   gene_col <- choose_col(x, c("gene_symbol", "genesymbol", "target_gene", "gene_name", "Symbol", "gene"))
   if (is.null(mir_col) || is.null(gene_col)) return(empty_targets())
   fn <- basename(path)

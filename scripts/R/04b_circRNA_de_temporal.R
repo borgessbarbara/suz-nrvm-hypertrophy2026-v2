@@ -11,16 +11,20 @@
 # Every contested parameter is a flag, not an edit:
 #   --bsj-min      minimum back-splice reads    (default 2)
 #   --replicates   replicate indices to keep    (default 1,2,4)
-#   --use-combat   apply ComBat_seq             (default off)
 #   --alpha        nominal p threshold          (default 0.05)
 #   --lfc-cut      log2 fold-change threshold   (default 0.5)
+#
+# No ComBat_seq. The historical notebooks applied it, but no provenance chain
+# links those outputs to the final tables, so it is not part of the final
+# workflow (S. Urquiza, 2 Nov 2026). The notebooks remain in archive/.
 #
 # Usage:   Rscript scripts/R/04b_circRNA_de_temporal.R [--merge-dir DIR] [--ciri-as-dir DIR] [--out-dir DIR]
 #          Rscript scripts/R/04b_circRNA_de_temporal.R --help
 #
 # RECONSTRUCTED: no original script for this step was supplied. Rebuilt from
 # archive/final_package_v3_original/02_CIRCRNA_UPSTREAM_RAW_PROVENANCE/03_tool_comparation.Rmd
-# All five parameters above are unresolved.
+# BSJ >= 2 and replicates 1,2,4 (SQ5/SQ6/SQ3/SQ4 excluded) are decided;
+# the reconstruction itself is unconfirmed until a run is compared.
 # See docs/CHANGES_FROM_ORIGINALS.md and docs/OPEN_ISSUES.md before relying on it.
 # =============================================================================
 
@@ -50,8 +54,6 @@ opt <- parse_args(OptionParser(
                              "[default %default]")),
     make_option("--replicates", type = "character", default = "1,2,4",
                 help = "Replicate indices per group [default %default]"),
-    make_option("--use-combat", action = "store_true", default = FALSE,
-                help = "Apply ComBat_seq as the historical notebooks did."),
     make_option("--lfc-cut", type = "double", default = 0.5, help = "[default %default]"),
     make_option("--alpha", type = "double", default = 0.05,
                 help = "nominal p threshold [default %default]")),
@@ -70,7 +72,6 @@ message("[R04b]   BSJ minimum reads : ", opt$`bsj-min`,
         if (opt$`bsj-min` == 2) "  (the manuscript Methods rule, >= 2)"
         else if (opt$`bsj-min` == 3) "  (the historical notebook code, readNumber > 2)" else "")
 message("[R04b]   replicates kept   : ", paste(reps, collapse = ", "))
-message("[R04b]   ComBat_seq        : ", if (opt$`use-combat`) "ON (historical)" else "OFF (final manuscript)")
 message("[R04b]   nominal p < ", opt$alpha, ", |log2FC| >= ", opt$`lfc-cut`)
 message("=====================================================================")
 
@@ -115,15 +116,6 @@ cm24 <- build_matrix("24h")
 run_de <- function(cm, tp) {
   storage.mode(cm) <- "integer"
   cond  <- factor(ifelse(grepl("^n", colnames(cm)), "NE", "Ctrl"), levels = c("Ctrl", "NE"))
-  batch <- factor(sub(".*_", "", colnames(cm)))
-
-  if (isTRUE(opt$`use-combat`)) {
-    if (!requireNamespace("sva", quietly = TRUE)) {
-      stop("--use-combat requires the 'sva' package.", call. = FALSE)
-    }
-    message("[R04b] ", tp, ": applying ComBat_seq (historical behaviour)")
-    cm <- sva::ComBat_seq(counts = cm, batch = batch, group = cond)
-  }
 
   dds <- DESeqDataSetFromMatrix(cm, data.frame(condition = cond), design = ~ condition)
   dds <- DESeq(dds, quiet = TRUE)
@@ -219,14 +211,14 @@ writeLines(c(
          if (opt$`bsj-min` == 2) "   (the manuscript Methods rule)"
          else if (opt$`bsj-min` == 3) "   (the historical notebook code)" else ""),
   paste0("Replicates included   : ", paste(reps, collapse = ", ")),
-  paste0("ComBat_seq            : ", if (opt$`use-combat`) "ON" else "OFF"),
   paste0("Nominal p threshold   : ", opt$alpha),
   paste0("|log2FC| threshold    : ", opt$`lfc-cut`),
   paste0("Loci after BSJ filter : 6h ", nrow(cm6), ", 24h ", nrow(cm24)),
   "",
-  "Every parameter above is an unresolved open item. Confirm the BSJ rule, the",
-  "replicate set and the ComBat_seq decision with S. Urquiza and J. P. before",
-  "these outputs reach the manuscript. See docs/OPEN_ISSUES.md."),
+  "BSJ >= 2, replicates 1,2,4 and no ComBat_seq are the final decisions",
+  "(S. Urquiza, 2 Nov 2026). The reconstruction of this step is still",
+  "unconfirmed: compare against the manuscript before these outputs are used.",
+  "See docs/OPEN_ISSUES.md."),
   file.path(out_dir, "README_RECONSTRUCTION.txt"))
 
 message("[R04b] complete -> ", out_dir)

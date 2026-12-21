@@ -144,7 +144,7 @@ the command-line tools.
 the Methods record sits in a trailing comment on each line, so nothing is lost.
 `scripts/commands/create_envs.sh` writes `envs/*.lock.yml` from what actually
 resolved, and that export — not the `.yml` — is the version record. This is a
-deliberate consequence of re-running at Ensembl 116: see
+deliberate consequence of re-running at Ensembl 115: see
 [`OPEN_ISSUES.md`](OPEN_ISSUES.md) §15.2.
 
 Four defects were fixed in the environment files themselves, none of which
@@ -192,8 +192,8 @@ environment layers. The build then runs the repository's own checks and
 and finally writes `envs/*.lock.yml` inside the image — the container carries
 its own version manifest.
 
-`archive/` is deliberately **not** in `.dockerignore`: it is 1.5 MB, and 90 of
-the 104 rows in `metadata/frozen_inputs_checksums.tsv` point into it, so
+`archive/` is deliberately **not** in `.dockerignore`: it is 1.5 MB, and 96 of
+the 127 rows in `metadata/frozen_inputs_checksums.tsv` point into it, so
 excluding it would make `make_checksums.sh --verify` fail inside the container.
 
 ## 1.9 Line endings
@@ -224,6 +224,13 @@ sources.
 | **114** | `GRCr8.114.gtf.gz` | **GRCr8 (rn8)** | `may2025.archive.ensembl.org` |
 | **115** | `GRCr8.115.gtf.gz` | **GRCr8 (rn8)** | `sep2025.archive.ensembl.org` |
 | **116** | `GRCr8.116.gtf.gz` | **GRCr8 (rn8)** | `jun2026.archive.ensembl.org` |
+
+**Active release: 115** (S. Urquiza, 2 Nov 2026: "use Ensembl 115 consistently";
+the repository had been locked at 116). `metadata/reference_release.tsv`
+marks 115 active and every stage defaults to it; `ENSEMBL_RELEASE=116` (or 114)
+still selects the others. Stage 00 writes the exact FASTA/GTF filenames and
+their md5s into `metadata/reference_manifest.tsv`, which is what Seba asked the
+manifest to carry.
 
 **Changed — primary assembly, not toplevel.** The stage now builds
 `dna.primary_assembly`, preferring a single published archive and otherwise
@@ -427,8 +434,26 @@ invocation is:
 `-on rat` is the organism flag and `-db mirbase` is what makes it miRBase.
 Confirmed by S. Urquiza, 2 Jul 2026: the Methods text will be corrected.
 
-**Changed:** parameterised. Only the 24 h command survives — no 6 h command was
-ever recorded, although `miR.Counts_C6_NE6_3v3_new.csv` is a required input.
+**Changed — rewritten to run both time points (2 Nov 2026 decisions).** Only the
+24 h command survives; S. Urquiza's recovery package carries a 6 h template
+reconstructed from it (`archive/resource_recovery_v1_original/commands/`).
+The stage now:
+
+- requires `SMALLRNA_FASTQ_DIR` and `MIRGE_LIB`, and reads the small-RNA sheet
+  by column name (`sample_id`, `time`, `treatment`, `fastq`);
+- runs miRge3.0 once per time point on **all eight** libraries, as the 24 h
+  command did, with the recorded flags plus `-cpu` and `-mEC`; the 6 h run is
+  labelled reconstructed in the log;
+- writes `DESmetadata_<tp>.csv` (`sample,group`, group = treatment) for
+  `-dex -mdt`. The format follows `rScripts/difxp_DESeq.R` in the miRge3.0
+  source (`read.csv`, `design = ~group`, `tidy = TRUE`). The original
+  `DESmetadata_24h.csv` is unrecoverable, so this file is reconstructed.
+  `MIRGE_DEX=0` turns `-dex` off; nothing downstream reads miRge's DE output;
+- copies the newest `miRge.*/miR.Counts.csv` to
+  `miR.Counts_{6h,24h}_all8.csv`, which R03 reads.
+
+Library selection moved to R03, so the 3 v 3 matrices are now derived, not
+external inputs.
 
 ## Stage 12 — `12_intarna_run.sh`
 
@@ -624,8 +649,42 @@ than a document.
 **Original:** `archive/raw_scripts_original/R_scripts/miRNAs_6_24.R` (1,560
 lines).
 
-**Changed:** CLI and path handling only. Input is `miR.Counts_C6_NE6_3v3_new.csv`
-and `miR.Counts_C24_NE24_3v3_new.csv`.
+**Changed — builds its own 3 v 3 matrices.** The original read
+`miR.Counts_C{6,24}_NE{6,24}_3v3_new.csv`, made by hand from the miRge output,
+and then re-selected columns by position (`[,6:13]`, `[,-3]`) under comments
+naming H/SQ libraries. That code is replaced by `load_mirna_3v3()`:
+
+- new `--smallrna-samples` option (default `metadata/smallRNA_samples.tsv`);
+- keeps rows with `include_final_analysis == "yes"` (S. Urquiza, 2 Nov 2026:
+  SQ5_mi, SQ6_mi, SQ3_mi, SQ4_mi excluded), requires 3 Control + 3 NE per time
+  point, and selects columns from `miR.Counts_{6h,24h}_all8.csv` by
+  `sample_id`;
+- names columns `<condition>_rep<replicate>` and writes the matrices under
+  their original names plus `miRNA_3v3_sample_map.csv` to
+  `<out>/miRNA_3v3_counts/`.
+
+The comments at `miRNAs_6_24.R:45-50` named different 24 h columns; they are
+superseded by the decision and removed with the positional code.
+
+**Changed — the per-time-point DE runs at both time points.** The original
+block (`miRNAs_6_24.R:473-600`) was edited by hand for 6 h only. It is now
+`run_mirna_de_timepoint()`, looped over 6 h and 24 h, writing
+`DE_miRNA_{All_with_status,Significant_only,Up,Down}_NE{6,24}.txt` to
+`<out>/miRNA_DE_per_timepoint/`. The steps are unchanged: `+1`, `ComBat_seq`
+with batch = replicate index, `DESeq(~condition)`, the ≥5-in-≥3 filter, status
+at padj < 0.05 and |log2FC| ≥ 0.5.
+
+**Changed — `vst()` → `varianceStabilizingTransformation()`** for the QC heatmap
+and PCA. Rat miRBase has ~764 mature miRNAs, below `vst()`'s default `nsub =
+1000`, so `vst()` stops. The DE itself does not use the transform.
+
+**Changed:** the LRT and Mfuzz outputs and every re-read of the DE tables are
+under `--out-dir`; they had been written to and read from the working
+directory.
+
+**Not changed, open:** ComBat_seq on the miRNA counts. Seba's decision removed
+it from circRNA only; batch is now the replicate index, which no longer matches
+the original sequencing-run grouping at 24 h. See `OPEN_ISSUES.md` §5.4.
 
 ## R04 and R04b — the circRNA reconstruction
 
@@ -649,12 +708,12 @@ recommendation rather than collapsing them, and the split is load-bearing:
 
 - **R04 is deterministic** — parse both callers, reconcile coordinates, merge
   loci, emit an **unfiltered** BSJ count matrix and a locus annotation table.
-- **R04b holds every contested parameter** as a flag: `--bsj-min` (3),
-  `--replicates` (1,2,4), `--use-combat` (off), `--alpha` (0.05), `--lfc-cut`
-  (0.5).
+- **R04b holds the contested parameters** as flags: `--bsj-min` (2),
+  `--replicates` (1,2,4), `--alpha` (0.05), `--lfc-cut` (0.5).
 
-Because the BSJ rule, the replicate set and ComBat_seq are all still open, DE
-has to be re-runnable under either rule without re-parsing every caller output.
+The BSJ rule and the replicate set are decided (B. Borges, 14 Oct 2026;
+confirmed by S. Urquiza, 2 Nov 2026), but DE stays re-runnable under the
+historical values without re-parsing every caller output.
 
 **Carried verbatim from the notebook:**
 
@@ -681,15 +740,15 @@ behaviour is kept; the outputs are named `.tsv`.
   counts were carried forward". The code is `readNumber > 2`
   (`01_circexp3.Rmd:91`, `02_ciriquant.Rmd:85`) — i.e. **at least three**.
   These give different inventories, so Figure 2B's 8,736 loci and every
-  circRNA count in Figures 3 and S3 move with it. `--bsj-min` defaults to 3,
-  matching the code rather than the prose, and logs the choice on every run.
-  **Unresolved and blocking.**
+  circRNA count in Figures 3 and S3 move with it. **Decided: ≥ 2, the
+  Methods rule** (B. Borges, 14 Oct 2026; S. Urquiza, 2 Nov 2026).
+  `--bsj-min` defaults to 2 and logs the choice; `--bsj-min 3` reproduces the
+  notebooks.
 - **ComBat_seq.** The Methods do not mention it. The historical notebooks apply
   it before DE (`01_circexp3.Rmd:132`, `:219`); the final volcano script does
-  not. `--use-combat` is off by default. Note that `batch` maps 1:1 to
-  replicate index (`01_circexp3.Rmd:124`, `:212`), so excluding replicate 3
-  removes **Batch3 entirely** — the exclusion is batch-aligned, not random.
-  **Unresolved.**
+  not. **Removed (S. Urquiza, 2 Nov 2026: not part of the final circRNA DE).**
+  The `--use-combat` option, the `sva` branch and its report line are gone from
+  R04b; the historical route survives only in the archived notebooks.
 
 ## R05 — `05_tf_kegg_integration.R`
 
@@ -702,8 +761,16 @@ instead of relying on objects left in the session. The GRN rules (TFLink,
 expressed > 0 in at least one replicate, mean normalised count > 10) are
 carried unchanged and agree with the Methods.
 
-Needs `TFLink_All.tsv` and three Cytoscape GRN edge exports, none of which were
-supplied.
+**Changed — inputs resolved by `find_input()`.** The original read 39 bare
+filenames from the working directory; each now goes through `in_file()`, which
+searches `--in-dir`, the working directory and `data/external/`.
+`pathways_selected_for_TF.csv` is read from where this stage's first part
+writes it.
+
+The three Cytoscape GRN edge exports arrived from S. Urquiza on 2 Nov 2026 and
+are in `data/external/`. `TFLink_Rattus_norvegicus_interactions_All_simpleFormat_v1.0.tsv`
+is committed with them as provenance; no stage reads it, because the GRN exports
+already carry the TFLink columns.
 
 ## R06 — `06_transcriptome_overview.R`
 
@@ -797,8 +864,14 @@ compared against the manuscript figure.**
 **Original:** `.../script_miRNA_mRNA_6_24.R`.
 
 **Changed:** CLI and path handling; emits the miRNA FASTAs that bash 12 and 16
-consume. Needs the 12 `miRWalk_miRNA_Targets_*.csv` files and miRBase
-`mature.fa`, neither supplied. The miRWalk settings (score ≥ 0.95,
+consume. All inputs now go through `find_input()` (`in_file()`, or
+`in_file_opt()` where the original skipped a missing file); the FEELnc table is
+accepted under the stage 09 name or the historical one.
+
+`data/external/` holds `mature.fa` and 9 of the 12 miRWalk files; the three
+6 h-Up files are missing, so that combination is skipped. The four
+`miRNAs_{UP,DOWN}_{6,24}hr.txt` lists it reads have no producer
+(`OPEN_ISSUES.md` §6.3). The miRWalk settings (score ≥ 0.95,
 3'UTR/5'UTR/CDS, miRDB support) agree with the Methods.
 
 Produces **Figures 5B-C**.
@@ -871,6 +944,10 @@ that way.
 `:28`); all removed. Reads the eight `Interact_*.csv` files from bash 12 and
 16.
 
+**Changed:** `read_miRWalk_targets()` also lists `data/external/`, and its column
+candidates include `mirnaid` and `genesymbol`, the headers of the supplied
+miRWalk CSVs. Before this it fell back to `refseqid` as the gene column.
+
 **Manuscript — "no additional interaction tiers were used".** The Methods say
 "Only interactions with MFE ≤ −83.7 kJ/mol (−20 kcal/mol) were retained; no
 additional interaction tiers were used." The script defines three —
@@ -897,6 +974,10 @@ original ordering those two ran first and the file looked like an orphan
 external input. Running R22 before them removes the gap.
 
 **Changed:** maps mRNA IDs to symbols through the frozen `meta_ann` table.
+
+**Changed:** the miRWalk search adds `data/external/`, and `read_mirwalk()`
+accepts `mirnaid` as the miRNA column; with the supplied files it had returned
+no rows.
 
 Produces the **Figure S3C circRNA** panel and the cross-ncRNA modules.
 
@@ -954,6 +1035,24 @@ style for all 27 stages.
 **Changed:** CLI lifted to optparse; the column resolver generalised into
 `choose_col()` in `lib/io.R`.
 
+**Changed — report root.** `PROJECT_ROOT` and `REPORT_DIR` were taken from the
+first two positional arguments. Under the runner the first is `--in-dir`, so
+the root was the literal string. They now come from `--in-dir` and `--out-dir`.
+
+**Added — manuscript checkpoints** (S. Urquiza, 2 Nov 2026). New
+`--checkpoints` option, default `metadata/manuscript_checkpoints.tsv`: 61 rows
+in his five groups (inventory; mRNA/lncRNA/miRNA/circRNA DE counts at 6 h and
+24 h; Early/Sustained/Late; curated KEGG/TF; ceRNA triplets). Each row names a
+source table by basename, a filter and a reduction (`nrow`, `sum:<col>`,
+`n_distinct:<col>`). R26 writes `checkpoints_vs_manuscript.tsv` with the rerun
+value, the manuscript value and the difference. Manuscript values are filled
+only where the repository already records them (Figure 2B/2C, the lncRNA
+Results text, Figure 6A-B); the rest are blank for the authors to fill.
+
+**Not changed:** `is_valid_gene_label()` is called but defined nowhere, here or
+in the original, so the report stops at `report_cross_layer()`. The checkpoint
+table is written before that. `OPEN_ISSUES.md` §15.12.
+
 ---
 
 # Part 4 — the full Methods-versus-scripts list
@@ -964,7 +1063,7 @@ one pass. "Follows" is what this repository does.
 | # | Stage | Methods say | Scripts do | Follows | State |
 |---|---|---|---|---|---|
 | 1 | 00 | `Rattus_norvegicus.mRatBN7.2.115.gtf` | `GRCr8.114.gtf` (`:293`, `:300`, `CIRI_2_run_all_seba.sh:6`) | `GRCr8.${RELEASE}.gtf` | the Methods filename is impossible; fix the text |
-| 2 | 00 | release 115 implied | every executed command is 114 | **116**, by decision | settled: everything is re-run at 116. 114, 115 and 116 are all GRCr8 and all selectable |
+| 2 | 00 | release 115 implied | every executed command is 114 | **115**, by decision | settled (S. Urquiza, 2 Nov 2026): everything is re-run at 115. 114, 115 and 116 are all GRCr8 and all selectable |
 | 3 | 00 | `GRCr8.dna.primary_assembly` | agrees (`:46` marks toplevel `NO USAR`) | primary assembly, `1..20 X Y MT` | **the Methods were right**; this repository was wrong and is fixed |
 | 4 | 06 | guided assembly, no parameters | `--conservative`, sometimes `-f 0.05 -m 200 -t -s 3.0` (rn7-era only) | plain guided; `STRINGTIE_EXTRA` to add | the GRCr8 invocation was never recorded |
 | 5 | 09 | `--window=200 --maxwindow=100000` | `--window=1000 --maxwindow=100000` (`:300`) | 1 kb | the Methods are wrong; fix the text |
@@ -973,12 +1072,12 @@ one pass. "Follows" is what this repository does.
 | 8 | 11 | "(`-lib` and `-rat`)" | `-lib … -on rat -db mirbase` | the real flags | minor; fix the flag names |
 | 9 | 13 | "CIRCexplorer3 v1.0.0" | CLEAR (= CIRCexplorer3) driving `CIRCexplorer2 parse`/`annotate` | the same thing | **the Methods are right**; only "v1.0.0" is invented and the CLEAR citation is missing |
 | 10 | 13-15 | circRNA reference "Ensembl rat **rn7**" | every path is rn8/GRCr8 | GRCr8 | the Methods are wrong; fix the text |
-| 11 | 15 | reconstruction implied for the analysis as a whole | `for m in {13..16}` — SQ13-SQ16 only | SQ13-SQ16, `--all` needs `--yes-widen` | **unresolved** |
-| 12 | 04b | "at least two BSJ counts" | `readNumber > 2` — at least three | 3, via `--bsj-min` | **unresolved, blocking** |
-| 13 | 04b | ComBat_seq not mentioned | notebooks yes, final script no | off, via `--use-combat` | **unresolved** |
+| 11 | 15 | reconstruction implied for the analysis as a whole | `for m in {13..16}` — SQ13-SQ16 only | all samples (`--only` restricts) | decided: CIRI-AS on all samples (S. Urquiza, 2 Nov 2026) |
+| 12 | 04b | "at least two BSJ counts" | `readNumber > 2` — at least three | 2, via `--bsj-min` | decided: ≥ 2 (B. Borges, 14 Oct; S. Urquiza, 2 Nov 2026) |
+| 13 | 04b | ComBat_seq not mentioned | notebooks yes, final script no | not used; option removed | decided: archive only (S. Urquiza, 2 Nov 2026) |
 | 14 | 16, 21 | IntaRNA `--mode=M --outMode=C`, MFE ≤ −20 | agrees | as recorded | OK |
 | 15 | 21 | "no additional interaction tiers were used" | three tiers, floor at −10 | tiers kept as audit output; finals at −20 | soften the sentence |
-| 16 | 16 | lncRNA: padj < 0.05 **and \|log2FC\| ≥ 0.5** | `absfc_cutoff <- 0` | as ported (padj alone) | **unresolved** |
+| 16 | 16 | lncRNA: padj < 0.05 **and \|log2FC\| ≥ 0.5** | `absfc_cutoff <- 0` | padj < 0.05 and \|log2FC\| ≥ 0.5 (`--lfc-cut`) | decided (S. Urquiza, 2 Nov 2026) |
 | 17 | 20 | circRNA: nominal p < 0.05, \|log2FC\| ≥ 0.5 | agrees (`:26-27`) | as recorded | OK |
 | 18 | 02 | mRNA: padj < 0.05, \|log2FC\| ≥ 1 | agrees | as recorded | OK |
 | 19 | 02 | Pearson, \|rho\| ≥ 0.8, p < 0.05, VST | agrees | as recorded | OK |
@@ -1059,7 +1158,7 @@ All seven hold.
 | # | Priority | Status |
 |---|---|---|
 | 1 | GRCr8/release-115 vs historical rn8/GRCr8.114 | Resolved as far as the evidence allows: 114 and 115 are both GRCr8, so this is an annotation-release gap, not an assembly conflict. The forward decision is 115. |
-| 2 | BSJ threshold | Open, blocking. |
+| 2 | BSJ threshold | Decided: ≥ 2 (B. Borges, 14 Oct; S. Urquiza, 2 Nov 2026). |
 | 3 | circRNA DE provenance | Open. |
 | 4 | 3 vs 4 replicates | Largely resolved; the manuscript says N = 3. |
 | 5 | Final circRNA count/sequence table lineage | Reconstructed in R04 + R04b. |
@@ -1102,9 +1201,9 @@ rather than cosmetic.
 | Item | Status |
 |---|---|
 | Reference version and checksum | Version resolved. **Checksums still `TO_FILL`** in `reference_manifest.tsv`. |
-| BSJ threshold | Open, blocking. |
+| BSJ threshold | Decided: ≥ 2. |
 | circRNA sample inclusion | Largely resolved (N = 3); which library "rep3" was is open. |
-| Whether ComBat_seq belongs in the final branch | Open. |
+| Whether ComBat_seq belongs in the final branch | Decided: no, archive only (circRNA). miRNA open, `OPEN_ISSUES.md` §5.4. |
 | Final counts in Figures 2-3 and "Table 4" | Figure 2B **verified exactly**. Figure 3A/3C and S3C reconcile; **Figure 3B's lncRNA panel does not**. "Table 4" does not exist in v14 — see Part 4, manuscript issue 6. |
 | IntaRNA filenames and MFE ≤ −20 filtering | Verified. One caveat: Part 4 #15. |
 

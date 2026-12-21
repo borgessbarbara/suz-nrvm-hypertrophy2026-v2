@@ -45,6 +45,10 @@ stage	direction	filename	note
 03	out	miRNA_temporal_MEGA_TABLE.csv
 03	out	miRNA_DE_NE_vs_Ctrl_6h_for_miRWalk.txt
 03	out	miRNA_DE_NE_vs_Ctrl_24h_for_miRWalk.txt
+03	out	DE_miRNA_Significant_only_NE24.txt
+03	out	miR.Counts_C6_NE6_3v3_new.csv	built from bash 11 output by sample name; the historical 3v3 matrix name
+03	out	miR.Counts_C24_NE24_3v3_new.csv	built from bash 11 output by sample name; the historical 3v3 matrix name
+03	out	miRNA_3v3_sample_map.csv	sample_id -> <condition>_rep<replicate> alias used by every R03 section
 06	out	transcriptome_overview_with_circRNA_counts.csv	Figure 2B source data
 07	out	lncRNA_transcript_characterization_from_GTF.tsv
 07	out	lncRNA_gene_characterization_from_GTF.tsv
@@ -68,10 +72,6 @@ stage	direction	filename	note
 14	out	miRNAs_DOWN_6hr.fa
 14	out	miRNAs_UP_24hr.fa
 14	out	miRNAs_DOWN_24hr.fa
-14	out	miRNAs_UP_6hr.txt
-14	out	miRNAs_DOWN_6hr.txt
-14	out	miRNAs_UP_24hr.txt
-14	out	miRNAs_DOWN_24hr.txt
 15	out	SUPP_Fig4D_top_lnc_for_heatmap.csv
 15	out	SUPP_Fig4E_top_hubs_by_time.csv
 16	out	SUPP_FigS3AB_lnc_volcano_data.csv
@@ -123,9 +123,12 @@ stage	direction	filename	note
 22	out	19_circRNA_temporal_direction_by_locus.csv	Figure S3C circRNA
 22	out	20_circRNA_directional_overlap_counts.csv	Figure S3C circRNA
 22	out	22_RUN_summary_counts.csv
+26	out	checkpoints_vs_manuscript.tsv	rerun vs manuscript values from metadata/manuscript_checkpoints.tsv
 26	out	MASTER_results_report.md
 26	out	MASTER_results_report.txt
 26	out	selected_input_files.tsv
+bash11	out	miR.Counts_6h_all8.csv	miRge3.0 miR.Counts.csv for the eight 6 h libraries; read by R03
+bash11	out	miR.Counts_24h_all8.csv	miRge3.0 miR.Counts.csv for the eight 24 h libraries; read by R03
 bash07	out	merged.annotated.gtf	gffcompare
 bash07	out	CNE_6_24_HISAT2.tmap	gffcompare
 bash09	out	lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt	FEELnc classifier

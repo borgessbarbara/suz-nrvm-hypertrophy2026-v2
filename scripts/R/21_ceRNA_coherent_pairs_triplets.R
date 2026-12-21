@@ -602,13 +602,21 @@ read_mRNA_map <- function(base = ".") {
 }
 
 read_miRWalk_targets <- function(base = ".") {
-  files <- list.files(base, recursive = TRUE, full.names = TRUE, pattern = "^miRWalk_miRNA_Targets_.*\\.csv$")
+  # --in-dir first; data/external/ only for a file name not found there.
+  rx <- "^miRWalk_miRNA_Targets_.*\\.csv$"
+  files <- list.files(base, recursive = TRUE, full.names = TRUE, pattern = rx)
+  ext <- suz_external_dir()
+  if (!is.na(ext) && dir.exists(ext)) {
+    ext_files <- list.files(ext, full.names = TRUE, pattern = rx)
+    files <- c(files, ext_files[!basename(ext_files) %in% basename(files)])
+  }
   if (length(files) == 0) return(tibble())
   map_dfr(files, function(path) {
     x <- read_delim_auto(path)
     fn <- basename(path)
-    mir_col <- choose_col(x, c("miRNA", "mirna", "miRNA_name", "mature_miRNA"), names(x)[1])
-    gene_col <- choose_col(x, c("gene_symbol", "gene", "target_gene", "gene_name", "Symbol"), names(x)[min(2, ncol(x))])
+    # miRWalk exports name these mirnaid and genesymbol
+    mir_col <- choose_col(x, c("miRNA", "mirna", "mirnaid", "miRNA_name", "mature_miRNA"), names(x)[1])
+    gene_col <- choose_col(x, c("gene_symbol", "genesymbol", "gene", "target_gene", "gene_name", "Symbol"), names(x)[min(2, ncol(x))])
     score_col <- choose_col(x, c("score", "binding_score", "probability", "energy"))
     tibble(
       miRNA = as.character(x[[mir_col]]),

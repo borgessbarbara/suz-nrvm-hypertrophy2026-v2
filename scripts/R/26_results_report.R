@@ -24,7 +24,9 @@ source(file.path(.here, "lib", "plotting.R"))
     make_option("--out-dir", type = "character", default = "results/R26_results_report",
                 help = "output directory [default %default]"),
     make_option("--dpi", type = "integer", default = 600,
-                help = "raster figure resolution [default %default]")),
+                help = "raster figure resolution [default %default]"),
+    make_option("--checkpoints", type = "character", default = NULL,
+                help = "manuscript checkpoint table [default metadata/manuscript_checkpoints.tsv]")),
   description = "\nR25: Master results report and reproducibility audit trail\nPorted from MASTER_results_report_builder_v3_8_1.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
@@ -55,9 +57,11 @@ suppressPackageStartupMessages({
   library(tibble)
 })
 
-args <- commandArgs(trailingOnly = TRUE)
-PROJECT_ROOT <- if (length(args) >= 1) normalizePath(args[[1]], mustWork = FALSE) else getwd()
-REPORT_DIR <- if (length(args) >= 2) file.path(PROJECT_ROOT, args[[2]]) else file.path(PROJECT_ROOT, "MASTER_results_report")
+# The original took PROJECT_ROOT and REPORT_DIR from positional arguments. Under
+# optparse the first trailing argument is "--in-dir", so they now come from
+# --in-dir and --out-dir.
+PROJECT_ROOT <- base_dir
+REPORT_DIR <- out_dir
 
 TXT_OUT <- file.path(REPORT_DIR, "MASTER_results_report.txt")
 MD_OUT <- file.path(REPORT_DIR, "MASTER_results_report.md")
@@ -1507,6 +1511,91 @@ for (nm in names(section_list)) {
       write_table_if_any(sec$candidates[[cand_nm]], file.path(TABLE_OUT_DIR, paste0(cand_nm, ".tsv")))
     }
   }
+}
+
+# =========================
+# MANUSCRIPT CHECKPOINTS (S. Urquiza, 2 Nov 2026)
+# =========================
+# One row per checkpoint in metadata/manuscript_checkpoints.tsv: the source
+# table is found by basename under --in-dir, rows are kept with `filter` (an R
+# expression, empty = all rows) and reduced with `value`: "nrow",
+# "sum:<column>" or "n_distinct:<column>". Manuscript values are filled only
+# where the repo records them; a blank manuscript value leaves the difference NA.
+checkpoint_file <- .opt$checkpoints %||%
+  file.path(suz_repo_root(), "metadata", "manuscript_checkpoints.tsv")
+
+read_checkpoint_source <- function(path) {
+  if (grepl("\\.csv$", path, ignore.case = TRUE)) {
+    utils::read.csv(path, check.names = FALSE, stringsAsFactors = FALSE)
+  } else {
+    utils::read.delim(path, check.names = FALSE, stringsAsFactors = FALSE)
+  }
+}
+
+eval_checkpoint <- function(df, filter_expr, value_spec) {
+  if (!is.na(filter_expr) && nzchar(filter_expr)) {
+    keep <- eval(parse(text = filter_expr), envir = df, enclos = baseenv())
+    df <- df[!is.na(keep) & keep, , drop = FALSE]
+  }
+  if (value_spec == "nrow") return(nrow(df))
+  parts <- strsplit(value_spec, ":", fixed = TRUE)[[1]]
+  if (length(parts) != 2 || !parts[2] %in% names(df)) {
+    stop("column '", parts[2], "' not in table")
+  }
+  switch(parts[1],
+         sum        = sum(suppressWarnings(as.numeric(df[[parts[2]]])), na.rm = TRUE),
+         n_distinct = dplyr::n_distinct(df[[parts[2]]], na.rm = TRUE),
+         stop("unknown value spec '", value_spec, "'"))
+}
+
+if (file.exists(checkpoint_file)) {
+  cp <- utils::read.delim(checkpoint_file, check.names = FALSE,
+                          stringsAsFactors = FALSE, na.strings = "", quote = "",
+                          colClasses = "character")
+  source_cache <- list()
+  cp_rows <- vector("list", nrow(cp))
+  for (i in seq_len(nrow(cp))) {
+    src <- cp$source_file[i]
+    if (is.null(source_cache[[src]])) {
+      path <- find_input(src, in_dir = base_dir, optional = TRUE)
+      source_cache[[src]] <- list(path = path,
+                                  df = if (is.na(path)) NULL else read_checkpoint_source(path))
+    }
+    hit <- source_cache[[src]]
+    rerun <- NA_real_
+    status <- "source not found"
+    if (!is.null(hit$df)) {
+      res <- tryCatch(eval_checkpoint(hit$df, cp$filter[i], cp$value[i]),
+                      error = function(e) structure(conditionMessage(e), class = "cp_error"))
+      if (inherits(res, "cp_error")) {
+        status <- paste("error:", unclass(res))
+      } else {
+        rerun <- as.numeric(res)
+        status <- "ok"
+      }
+    }
+    ms <- suppressWarnings(as.numeric(cp$manuscript_value[i]))
+    cp_rows[[i]] <- tibble(
+      group             = cp$group[i],
+      checkpoint        = cp$checkpoint[i],
+      source_file       = src,
+      resolved_path     = hit$path %||% NA_character_,
+      rerun_value       = rerun,
+      manuscript_value  = ms,
+      difference        = rerun - ms,
+      manuscript_source = cp$manuscript_source[i],
+      status            = status,
+      note              = cp$note[i])
+  }
+  cp_out <- bind_rows(cp_rows)
+  cp_path <- file.path(REPORT_DIR, "checkpoints_vs_manuscript.tsv")
+  utils::write.table(cp_out, cp_path, sep = "\t", quote = FALSE,
+                     row.names = FALSE, na = "")
+  log_message("Checkpoints: ", sum(cp_out$status == "ok"), "/", nrow(cp_out),
+              " evaluated; ", sum(!is.na(cp_out$difference) & cp_out$difference != 0),
+              " differ from the manuscript. Written: ", cp_path)
+} else {
+  log_message("Checkpoint table not found, skipped: ", checkpoint_file)
 }
 
 cross <- report_cross_layer(candidate_store)

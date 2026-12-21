@@ -35,6 +35,17 @@ dpi_png  <- .opt$dpi
 message("[R14] in-dir : ", base_dir)
 message("[R14] out-dir: ", out_dir)
 
+# Every input resolves by basename: --in-dir first, then data/external/
+# (mature.fa and the miRWalk tables live there). See find_input() in lib/io.R.
+# in_file_opt() returns the bare basename when nothing is found, so the existing
+# file.exists() checks below still skip a missing combination instead of
+# stopping the stage.
+in_file     <- function(f) find_input(f, in_dir = base_dir, what = f)
+in_file_opt <- function(f) {
+  p <- find_input(f, in_dir = base_dir, optional = TRUE, what = f)
+  if (is.na(p)) f else p
+}
+
 suppressPackageStartupMessages({
   library(readr)
   library(dplyr)
@@ -57,14 +68,14 @@ top_pathways_for_plot <- 18
 pathways_selected_for_TF <- NULL  # e.g. "Paper_Fig4_Fig5_FINAL_ONE_SCRIPT/pathways_selected_for_TF.csv"
 
 # Phase sets for mRNAs (optional; if absent, targets tagged as Unclassified)
-early_mrna_path <- "early_mRNA.csv"
-sust_mrna_path  <- "sustained_mRNA.csv"
-late_mrna_path  <- "late_mRNA.csv"
+early_mrna_path <- in_file_opt("early_mRNA.csv")
+sust_mrna_path  <- in_file_opt("sustained_mRNA.csv")
+late_mrna_path  <- in_file_opt("late_mRNA.csv")
 
 # KEGG split (same used before)
-kegg_only6_path  <- "KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt"
-kegg_only24_path <- "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"
-kegg_shared_path <- "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"
+kegg_only6_path  <- in_file("KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt")
+kegg_only24_path <- in_file("KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt")
+kegg_shared_path <- in_file("KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt")
 
 # mRNA DE files
 mrna_de_paths <- list(
@@ -112,6 +123,10 @@ mirwalk_targets <- list(
     )
   )
 )
+
+mrna_de_paths   <- lapply(mrna_de_paths, in_file)
+mirna_de_paths  <- rapply(mirna_de_paths,  in_file_opt, how = "replace")
+mirwalk_targets <- rapply(mirwalk_targets, in_file_opt, how = "replace")
 
 detect_col <- function(nms, patterns) {
   hit <- which(str_detect(nms, regex(paste(patterns, collapse="|"), ignore_case = TRUE)))
@@ -381,16 +396,16 @@ library(stringr)
 
 # Files
 
-mirbase_fasta <- "mature.fa"
+mirbase_fasta <- in_file("mature.fa")
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_FASTA_by_condition"))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
-input_files <- c(
+input_files <- vapply(c(
   "miRNAs_UP_24hr.txt",
   "miRNAs_DOWN_24hr.txt",
   "miRNAs_UP_6hr.txt",
   "miRNAs_DOWN_6hr.txt"
-)
+), in_file, character(1))
 
 # Read miRBase mature.fa
 fa <- readRNAStringSet(mirbase_fasta)
@@ -469,9 +484,11 @@ cat("\nDone.\n")
 ###FEELnc
 library(tidyverse)
 
-feelnc_file <- "lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt"
-mrna6_file  <- "NE_vs_Ctrl_6h_mRNA_DE.txt"
-mrna24_file <- "NE_vs_Ctrl_24h_mRNA_DE.txt"
+feelnc_file <- find_input(c("lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt",
+                            "lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt"),
+                          in_dir = base_dir, what = "FEELnc classifier output [stage 09]")
+mrna6_file  <- in_file("NE_vs_Ctrl_6h_mRNA_DE.txt")
+mrna24_file <- in_file("NE_vs_Ctrl_24h_mRNA_DE.txt")
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "FEELnc_summary_panels"))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 

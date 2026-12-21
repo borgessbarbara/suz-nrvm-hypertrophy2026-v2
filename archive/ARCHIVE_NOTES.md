@@ -28,6 +28,24 @@ size and MD5 of every file here.
 | `circrna_addendum_v1_original/` | `NE_NRVM_circRNA_repo_addendum_v1` — the cross-reference script and the circRNA manifests | 31 Jul 2026 |
 | `final_package_v3_original/` | `NE_NRVM_FINAL_repository_update_v3` — 16 final figure scripts, the circRNA upstream scripts and notebooks, the eight IntaRNA commands, the audit metadata | 18 Aug 2026 |
 | `transcriptome_metadata_original/` | The three shell scripts of the transcriptome-metadata chain that R01 depends on | B. Borges |
+| `resource_recovery_v1_original/` | `NE_NRVM_Barbara_resource_recovery_v1` — Seba's recovery report, the 24 h miRge command notes, the reconstructed 6 h miRge template, the final sample-inclusion table, the recovery status table, the historical TF/KEGG script, and the Supplementary Table 5 workbook (audit only) | 2 Nov 2026 |
+
+**Two packages arrived on 2 Nov 2026, and their data files are not here.**
+The recovery package's three miRWalk CSVs and its TFLink table, and all ten
+attachments of the same email (three Cytoscape GRN edge exports, `mature.fa`,
+six 24 h miRWalk CSVs), are pipeline inputs. They live once, in
+`data/external/`, byte-for-byte as received (`.gitattributes` exempts that
+directory from LF normalisation), with their md5s in
+`data/external/README.md`.
+
+`notes/script_final_depurado_TF_KEGG_original.R` is the same script as
+`raw_scripts_original/R_scripts/script_final_depurado_TF_KEGG.R`: after
+removing CR characters the two files are identical. It is kept because it is
+part of the package as sent.
+
+`metadata/final_sample_inclusion.tsv` is also copied to the repository's own
+`metadata/`, as the table the sample sheets' `include_final_analysis` column is
+checked against. That is the one duplicate.
 
 The v3 package's own folder names are preserved verbatim, including
 `02_CIRCRNA_UPSTREAM_RAW_PROVENANCE`. When a script header or a document cites

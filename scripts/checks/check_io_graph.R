@@ -51,7 +51,7 @@ stage_rank <- function(s) {
 #                      "b.csv"))
 # are captured in full.
 READ_FNS <- paste0(
-  "\\b(find_input|find_file|find_first|find_optional_file|find_exact_file|",
+  "\\b(find_input|in_file|in_file_opt|find_file|find_first|find_optional_file|find_exact_file|",
   "find_all_interaction_files|read_auto|read_flex|read\\.csv|read_csv|",
   "read\\.delim|read_tsv|read\\.table|read_frozen|readRDS|",
   "read_excel|import)\\s*\\(")

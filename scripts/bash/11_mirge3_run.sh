@@ -1,96 +1,126 @@
 #!/usr/bin/env bash
 # Stage 11 - small-RNA/miRNA quantification (miRge3.0).
 #
-# Quantifies miRNAs from the small-RNA libraries against the rat miRBase
-# library (-on rat -db mirbase). Adapters and the DE metadata file come from
-# the recorded 24 h invocation; no 6 h command was ever recorded.
+# One miRge3.0 run per time point, each on all eight small-RNA libraries of
+# that time point, against the rat miRBase library (-lib, -on rat,
+# -db mirbase). This is the shape of the surviving 24 h command
+# (archive/resource_recovery_v1_original/commands/miRge_24h_original_command_notes.txt,
+# archive/raw_scripts_original/miRge_scripts/miRge_3.txt): eight libraries,
+# adapters AGATCGGAAGAGCACACGTCT / GTTCAGAGTTCTACAGTCCGACGATC, -dex, -mEC.
+#
+# The 6 h command was never recovered. The 6 h run here is RECONSTRUCTED from
+# the 24 h one, with the 6 h library names - the same reconstruction as
+# archive/resource_recovery_v1_original/commands/miRge_6h_RECONSTRUCTED_TEMPLATE_NOT_ORIGINAL.sh.
+#
+# Libraries come from the small-RNA sample sheet, so no sample ID is written
+# here. The four excluded libraries (include_final_analysis = no_*) are still
+# quantified, as in the original; R03 drops them when it builds the 3-vs-3
+# matrices.
+#
+# -dex needs a -mdt metadata file. DESmetadata_24h.csv was never recovered,
+# so DESmetadata_<tp>.csv is written from the sample sheet in the format
+# miRge3.0's difxp_DESeq.R reads (sample, group; one row per library, in -s
+# order). miRge's own DE output is not used downstream - R03 runs DESeq2.
+# Set MIRGE_DEX=0 to skip it.
+#
+# Outputs, per time point <tp> in {6h, 24h}:
+#   $MIRGE_OUTPUT/<tp>/miRge.<timestamp>/     miRge3.0's own run directory
+#   $MIRGE_OUTPUT/<tp>/DESmetadata_<tp>.csv   reconstructed -mdt file
+#   $MIRGE_OUTPUT/miR.Counts_<tp>_all8.csv    copy of that run's miR.Counts.csv
+#                                             (the file R03 reads)
 #
 # Runs in its own conda environment (env_mirge).
 #
 # Usage:  bash scripts/bash/11_mirge3_run.sh
-# Env:    SMALLRNA_FASTQ_DIR, MIRGE_LIB, MIRGE_OUTPUT, MIRGE_ORGANISM,
-#         MIRGE_DB, ADAPTER_3, ADAPTER_G, METADATA_CSV, THREADS
+# Env:    SMALLRNA_SAMPLE_SHEET, SMALLRNA_FASTQ_DIR, MIRGE_LIB, MIRGE_OUTPUT,
+#         MIRGE_ORGANISM, MIRGE_DB, ADAPTER_3, ADAPTER_G, MIRGE_DEX, THREADS
 #
-# Next: 12_intarna_run.sh
+# Next: R03 (scripts/R/03_mirna_deseq2.R), then 12_intarna_run.sh
 
 set -euo pipefail
 
-# Source conda activation helper (uses separate env_mirge)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  sed -n '2,38p' "$0"; exit 0
+fi
+
 source "$SCRIPT_DIR/_activate_env.sh" env_mirge
 
-# Configuration (from environment or defaults)
-MIRGE_LIB="${MIRGE_LIB:-.}"  # path to miRge3.0 library (default: current dir, coauthor to provide)
-SMALLRNA_FASTQ_DIR="${SMALLRNA_FASTQ_DIR:-.}"  # directory containing small RNA FASTQ files
-MIRGE_OUTPUT="${MIRGE_OUTPUT:-results/11_mirge3_output}"
-MIRGE_ORGANISM="${MIRGE_ORGANISM:-rat}"  # organism: rat (default) or custom
-MIRGE_DB="${MIRGE_DB:-mirbase}"  # database: mirbase (confirmed final) or mirgenedb
+SMALLRNA_SAMPLE_SHEET="${SMALLRNA_SAMPLE_SHEET:-$REPO_ROOT/metadata/smallRNA_samples.tsv}"
+SMALLRNA_FASTQ_DIR="${SMALLRNA_FASTQ_DIR:-}"
+MIRGE_LIB="${MIRGE_LIB:-}"
+MIRGE_OUTPUT="${MIRGE_OUTPUT:-${RESULTS_DIR:-results}/11_mirge3_output}"
+MIRGE_ORGANISM="${MIRGE_ORGANISM:-rat}"
+MIRGE_DB="${MIRGE_DB:-mirbase}"
+ADAPTER_3="${ADAPTER_3:-AGATCGGAAGAGCACACGTCT}"
+ADAPTER_G="${ADAPTER_G:-GTTCAGAGTTCTACAGTCCGACGATC}"
+MIRGE_DEX="${MIRGE_DEX:-1}"
 THREADS="${THREADS:-8}"
-ADAPTER_3="${ADAPTER_3:-AGATCGGAAGAGCACACGTCT}"  # 3' Illumina TruSeq adapter
-ADAPTER_G="${ADAPTER_G:-GTTCAGAGTTCTACAGTCCGACGATC}"  # Additional adapter/UMI sequence
-METADATA_CSV="${METADATA_CSV:-.}"  # optional metadata CSV for differential expression
 
-# Ensure output directory exists
+[ -f "$SMALLRNA_SAMPLE_SHEET" ] || { echo "[ERROR] sample sheet not found: $SMALLRNA_SAMPLE_SHEET" >&2; exit 1; }
+[ -n "$SMALLRNA_FASTQ_DIR" ] && [ -d "$SMALLRNA_FASTQ_DIR" ] || {
+  echo "[ERROR] set SMALLRNA_FASTQ_DIR to the directory holding the *_mi.fastq.gz files" >&2; exit 1; }
+[ -n "$MIRGE_LIB" ] && [ -d "$MIRGE_LIB" ] || {
+  echo "[ERROR] set MIRGE_LIB to the miRge3.0 library directory (the one holding rat/)" >&2; exit 1; }
+
 mkdir -p "$MIRGE_OUTPUT"
 
-echo "[INFO] miRge3.0 Stage 11: Small RNA / miRNA Quantification"
-echo "[INFO] Organism: $MIRGE_ORGANISM"
-echo "[INFO] Database: $MIRGE_DB"
-echo "[INFO] Output directory: $MIRGE_OUTPUT"
-echo "[INFO] Threads: $THREADS"
-echo ""
+echo "[INFO] miRge3.0 stage 11"
+echo "[INFO]   sample sheet : $SMALLRNA_SAMPLE_SHEET"
+echo "[INFO]   FASTQ dir    : $SMALLRNA_FASTQ_DIR"
+echo "[INFO]   library      : $MIRGE_LIB  (-on $MIRGE_ORGANISM -db $MIRGE_DB)"
+echo "[INFO]   output       : $MIRGE_OUTPUT"
+echo "[INFO]   -dex         : $([ "$MIRGE_DEX" = 1 ] && echo on || echo off)"
 
-# Check for small RNA FASTQ files
-if [ "$SMALLRNA_FASTQ_DIR" = "." ]; then
-  echo "[WARNING] SMALLRNA_FASTQ_DIR not set; using current directory"
-fi
+# Column positions from the header, so a reordered sheet still works.
+col() { awk -F'\t' -v n="$1" 'NR==1{for(i=1;i<=NF;i++) if($i==n){print i; exit}}' "$SMALLRNA_SAMPLE_SHEET"; }
+C_ID=$(col sample_id); C_TIME=$(col time); C_TRT=$(col treatment); C_FQ=$(col fastq)
+for c in C_ID C_TIME C_TRT C_FQ; do
+  [ -n "${!c}" ] || { echo "[ERROR] sample sheet lacks a column needed for $c" >&2; exit 1; }
+done
 
-SMALLRNA_FILES=$(find "$SMALLRNA_FASTQ_DIR" -maxdepth 1 \( -name "*_mi.fastq" -o -name "*_mi.fastq.gz" \) 2>/dev/null | sort)
+for TP in 6h 24h; do
+  echo
+  echo "[INFO] ---- $TP ----"
+  [ "$TP" = 6h ] && echo "[INFO] 6 h command RECONSTRUCTED from the 24 h one (no 6 h command survives)."
 
-if [ -z "$SMALLRNA_FILES" ]; then
-  echo "[ERROR] No small RNA FASTQ files found (expected naming: *_mi.fastq*)" >&2
-  echo "[ERROR] Set SMALLRNA_FASTQ_DIR to the directory containing small RNA libraries" >&2
-  exit 1
-fi
+  TP_OUT="$MIRGE_OUTPUT/$TP"
+  mkdir -p "$TP_OUT"
 
-# Build comma-separated list of sample files for miRge3.0
-SAMPLE_LIST=$(echo "$SMALLRNA_FILES" | tr '\n' ',' | sed 's/,$//')
+  mapfile -t ROWS < <(awk -F'\t' -v t="$TP" -v ci="$C_ID" -v ct="$C_TIME" -v cr="$C_TRT" -v cf="$C_FQ" \
+    'NR>1 && $ct==t {print $ci "\t" $cr "\t" $cf}' "$SMALLRNA_SAMPLE_SHEET")
+  [ "${#ROWS[@]}" -gt 0 ] || { echo "[ERROR] no $TP libraries in the sample sheet" >&2; exit 1; }
 
-echo "[INFO] Found small RNA samples:"
-echo "$SMALLRNA_FILES" | sed 's/^/  /'
-echo ""
+  FILES=()
+  META="$TP_OUT/DESmetadata_${TP}.csv"
+  echo "sample,group" > "$META"
+  for r in "${ROWS[@]}"; do
+    IFS=$'\t' read -r sid trt fq <<< "$r"
+    f="$SMALLRNA_FASTQ_DIR/$fq"
+    [ -f "$f" ] || { echo "[ERROR] FASTQ not found: $f" >&2; exit 1; }
+    FILES+=("$f")
+    echo "$sid,$trt" >> "$META"
+    echo "[INFO]   $sid  $trt  $fq"
+  done
+  SAMPLE_LIST="$(IFS=,; echo "${FILES[*]}")"
 
-echo "[INFO] Running miRge3.0..."
-echo ""
+  CMD=(miRge3.0 -s "$SAMPLE_LIST" -lib "$MIRGE_LIB" -on "$MIRGE_ORGANISM" -db "$MIRGE_DB"
+       -o "$TP_OUT" -a "$ADAPTER_3" -g "$ADAPTER_G" -cpu "$THREADS" -mEC)
+  [ "$MIRGE_DEX" = 1 ] && CMD+=(-dex -mdt "$META")
 
-# Build miRge3.0 command
-MIRGE_CMD="miRge3.0 \
-  -s $SAMPLE_LIST \
-  -lib $MIRGE_LIB \
-  -on $MIRGE_ORGANISM \
-  -db $MIRGE_DB \
-  -o $MIRGE_OUTPUT \
-  -a '$ADAPTER_3' \
-  -g '$ADAPTER_G' \
-  -cpu $THREADS \
-  -dex \
-  -mEC"
+  echo "[INFO] command: ${CMD[*]}"
+  "${CMD[@]}"
 
-# Add metadata if provided
-if [ -n "$METADATA_CSV" ] && [ -f "$METADATA_CSV" ]; then
-  MIRGE_CMD="$MIRGE_CMD -mdt $METADATA_CSV"
-  echo "[INFO] Using metadata CSV for differential expression: $METADATA_CSV"
-fi
+  # miRge3.0 writes into a fresh miRge.<timestamp>/ directory on every run
+  RUN_DIR="$(ls -1dt "$TP_OUT"/miRge.*/ 2>/dev/null | head -n1)"
+  COUNTS="${RUN_DIR%/}/miR.Counts.csv"
+  [ -n "$RUN_DIR" ] && [ -f "$COUNTS" ] || { echo "[ERROR] miR.Counts.csv not found under $TP_OUT/miRge.*/" >&2; exit 1; }
+  cp "$COUNTS" "$MIRGE_OUTPUT/miR.Counts_${TP}_all8.csv"
+  echo "[INFO] $TP counts: $MIRGE_OUTPUT/miR.Counts_${TP}_all8.csv  (from $RUN_DIR)"
+done
 
-echo "[INFO] Command: $MIRGE_CMD"
-echo ""
-
-# Execute miRge3.0
-eval "$MIRGE_CMD"
-
-echo "[INFO] miRge3.0 Stage 11 complete"
-echo "[INFO] Results saved to: $MIRGE_OUTPUT"
-echo "[INFO] Key outputs:"
-echo "[INFO]   - miR.Counts_* (miRNA count matrices)"
-echo "[INFO]   - De_* (differential expression results if -dex used)"
-echo "[INFO]   - HTML report"
+echo
+echo "[INFO] miRge3.0 stage 11 complete. R03 builds the 3-vs-3 matrices from"
+echo "[INFO] miR.Counts_6h_all8.csv and miR.Counts_24h_all8.csv."

@@ -5,7 +5,7 @@
 # DESeq2 at 6 h and 24 h, temporal classification, and the miRWalk export
 # tables the integration stages read.
 #
-# Usage:   Rscript scripts/R/03_mirna_deseq2.R [--in-dir DIR] [--out-dir DIR] [--dpi N]
+# Usage:   Rscript scripts/R/03_mirna_deseq2.R [--in-dir DIR] [--out-dir DIR] [--dpi N] [--smallrna-samples TSV]
 #          Rscript scripts/R/03_mirna_deseq2.R --help
 #
 # Adapted from archive/raw_scripts_original/R_scripts/miRNAs_6_24.R
@@ -27,7 +27,12 @@ source(file.path(.here, "lib", "plotting.R"))
     make_option("--out-dir", type = "character", default = "results/R03_mirna_deseq2",
                 help = "output directory [default %default]"),
     make_option("--dpi", type = "integer", default = 600,
-                help = "raster figure resolution [default %default]")),
+                help = "raster figure resolution [default %default]"),
+    make_option("--smallrna-samples", type = "character", default = NULL,
+                help = paste("small-RNA sample sheet; its include_final_analysis",
+                             "column picks the 3-vs-3 libraries",
+                             "[default $SMALLRNA_SAMPLE_SHEET, else",
+                             "metadata/smallRNA_samples.tsv]"))),
   description = "\nR03: miRNA DESeq2 at 6 h and 24 h, temporal classification and the miRWalk export tables\nPorted from miRNAs_6_24.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
@@ -41,6 +46,61 @@ message("[R03] out-dir: ", out_dir)
 # --- input resolution --------------------------------------------------------
 .mirna_counts <- function(fname) find_input(fname, in_dir = base_dir,
                                             what = paste("miRge count matrix", fname))
+
+# --- the 3-vs-3 matrices, built by sample name ------------------------------
+# Bash stage 11 quantifies all eight libraries of each time point and writes
+# miR.Counts_<tp>_all8.csv (miRge3.0's miR.Counts.csv: a miRNA column, then one
+# column per library named after its FASTQ, e.g. H1_mi). The libraries kept
+# are the sheet's include_final_analysis == "yes" rows (S. Urquiza, 2 Nov 2026:
+# SQ5_mi, SQ6_mi, SQ3_mi and SQ4_mi are excluded). Columns are renamed
+# <condition>_rep<replicate> (Ctrl6_rep1 ...) and ordered Ctrl then NE, by
+# replicate. Every section below takes its matrices from here, so no section
+# depends on column positions. The two matrices are also written out, under
+# the historical names miR.Counts_C6_NE6_3v3_new.csv / _C24_NE24_.
+.sheet_path <- .opt$`smallrna-samples` %||%
+  (if (nzchar(Sys.getenv("SMALLRNA_SAMPLE_SHEET"))) Sys.getenv("SMALLRNA_SAMPLE_SHEET")) %||%
+  file.path(suz_repo_root(), "metadata", "smallRNA_samples.tsv")
+if (!file.exists(.sheet_path)) stop("small-RNA sample sheet not found: ", .sheet_path, call. = FALSE)
+.mi_sheet <- utils::read.delim(.sheet_path, stringsAsFactors = FALSE, check.names = FALSE)
+for (.c in c("sample_id", "condition", "time", "treatment", "replicate", "include_final_analysis")) {
+  if (!.c %in% names(.mi_sheet)) stop("sample sheet lacks column: ", .c, call. = FALSE)
+}
+
+load_mirna_3v3 <- function(tp) {
+  keep <- .mi_sheet[.mi_sheet$time == tp &
+                    tolower(.mi_sheet$include_final_analysis) == "yes", ]
+  keep <- keep[order(keep$treatment != "Control", keep$replicate), ]
+  if (nrow(keep) != 6 || any(table(keep$treatment) != 3)) {
+    stop("expected 3 Control + 3 NE included ", tp, " libraries in ", .sheet_path,
+         "; found: ", paste(keep$sample_id, collapse = ", "), call. = FALSE)
+  }
+  f <- .mirna_counts(sprintf("miR.Counts_%s_all8.csv", tp))
+  raw <- utils::read.csv(f, header = TRUE, row.names = 1, check.names = FALSE)
+  miss <- setdiff(keep$sample_id, colnames(raw))
+  if (length(miss)) {
+    stop(basename(f), " has no column for: ", paste(miss, collapse = ", "),
+         "\n  columns present: ", paste(colnames(raw), collapse = ", "), call. = FALSE)
+  }
+  m <- as.matrix(raw[, keep$sample_id, drop = FALSE])
+  storage.mode(m) <- "integer"     # miRge writes counts as floats (e.g. 12.0)
+  colnames(m) <- paste0(keep$condition, "_rep", keep$replicate)
+  attr(m, "sample_id") <- stats::setNames(keep$sample_id, colnames(m))
+  m
+}
+
+mirna_3v3 <- list("6h" = load_mirna_3v3("6h"), "24h" = load_mirna_3v3("24h"))
+.counts_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_3v3_counts"))
+for (.tp in names(mirna_3v3)) {
+  .nm <- if (.tp == "6h") "miR.Counts_C6_NE6_3v3_new.csv" else "miR.Counts_C24_NE24_3v3_new.csv"
+  utils::write.csv(mirna_3v3[[.tp]], file.path(.counts_dir, .nm))
+  message("[R03] ", .tp, " 3v3: ",
+          paste(sprintf("%s=%s", names(attr(mirna_3v3[[.tp]], "sample_id")),
+                        attr(mirna_3v3[[.tp]], "sample_id")), collapse = ", "))
+}
+utils::write.csv(data.frame(alias = unlist(lapply(mirna_3v3, colnames), use.names = FALSE),
+                            sample_id = unlist(lapply(mirna_3v3, function(m) attr(m, "sample_id")),
+                                               use.names = FALSE)),
+                 file.path(.counts_dir, "miRNA_3v3_sample_map.csv"), row.names = FALSE)
 
 # ==============================
 # Análisis de miRNAs NE 6h / 24h
@@ -62,40 +122,9 @@ if (!dir.exists(output_dir)) dir.create(output_dir)
 
 # 1) Cargar matrices de cuentas (6h y 24h) --------------------
 
-file_6h  <- .mirna_counts("miR.Counts_C6_NE6_3v3_new.csv")
-file_24h <- .mirna_counts("miR.Counts_C24_NE24_3v3_new.csv")
-
-counts_6 <- read.csv(file_6h,  header = TRUE, row.names = 1, check.names = FALSE)
-counts_24 <- read.csv(file_24h, header = TRUE, row.names = 1, check.names = FALSE)
-
-# Revisar nombres originales de columnas
-colnames(counts_6)
-colnames(counts_24)
-
-# 2) Renombrar columnas a nombres coherentes con el resto del análisis ----
-# 6 h:
-# H1_mi  -> Ctrl6_rep1
-# H2_mi  -> NE6_rep1
-# SQ1_mi -> Ctrl6_rep2
-# SQ2_mi -> NE6_rep2
-# SQ13_mi -> Ctrl6_rep4
-# SQ14_mi -> NE6_rep4
-
-colnames(counts_6) <- c("Ctrl6_rep1", "NE6_rep1",
-                        "Ctrl6_rep2", "NE6_rep2",
-                        "Ctrl6_rep4", "NE6_rep4")
-
-# 24 h:
-# H3_mi  -> Ctrl24_rep1
-# H4_mi  -> NE24_rep1
-# SQ3_mi -> Ctrl24_rep2
-# SQ4_mi -> NE24_rep2
-# SQ15_mi -> Ctrl24_rep4
-# SQ16_mi -> NE24_rep4
-
-colnames(counts_24) <- c("Ctrl24_rep1", "NE24_rep1",
-                         "Ctrl24_rep2", "NE24_rep2",
-                         "Ctrl24_rep4", "NE24_rep4")
+# Built by name from the sample sheet (see load_mirna_3v3() above).
+counts_6  <- mirna_3v3[["6h"]]
+counts_24 <- mirna_3v3[["24h"]]
 
 # 3) Alinear miRNAs entre matrices y fusionar -----------------
 
@@ -396,29 +425,14 @@ library(ggrepel)
 
 # 1) Archivos y carpetas -------------------------------------
 
-file_6h  <- .mirna_counts("miR.Counts_C6_NE6_3v3_new.csv")
-file_24h <- .mirna_counts("miR.Counts_C24_NE24_3v3_new.csv")
-
 output_dir_mi <- file.path(out_dir, "miRNA_QC_multifactorial")
 if (!dir.exists(output_dir_mi)) dir.create(output_dir_mi)
 
 # 2) Cargar matrices de cuentas ------------------------------
 
-counts_6  <- read.csv(file_6h,  header = TRUE, row.names = 1, check.names = FALSE)
-counts_24 <- read.csv(file_24h, header = TRUE, row.names = 1, check.names = FALSE)
-
-# Revisa por si acaso:
-cat("Columnas 6h originales:\n");  print(colnames(counts_6))
-cat("Columnas 24h originales:\n"); print(colnames(counts_24))
-
-# IMPORTANTE: los .csv están como:
-#  columnas 1-3 = Ctrl,  columnas 4-6 = NE
-
-colnames(counts_6) <- c("Ctrl6_rep1", "Ctrl6_rep2", "Ctrl6_rep4",
-                        "NE6_rep1",   "NE6_rep2",   "NE6_rep4")
-
-colnames(counts_24) <- c("Ctrl24_rep1", "Ctrl24_rep2", "Ctrl24_rep4",
-                         "NE24_rep1",   "NE24_rep2",   "NE24_rep4")
+# Built by name from the sample sheet (see load_mirna_3v3() above).
+counts_6  <- mirna_3v3[["6h"]]
+counts_24 <- mirna_3v3[["24h"]]
 
 # 3) Alinear miRNAs entre matrices y fusionar ----------------
 
@@ -518,130 +532,125 @@ library(sva)        # para ComBat_seq
 library(pheatmap)
 library(RColorBrewer)
 
-# 1) Cargar conteos
-countdata <- read.csv("miR.Counts_C6_NE6_3v3_new.csv",
-                      header = TRUE, row.names = 1)
+# Per-time-point DE: ComBat_seq on replicate batch, then DESeq2 ~ condition,
+# padj < 0.05 and |log2FC| >= 0.5. This writes the DE_miRNA_*_NE6/_NE24 files
+# that R14, R21 and the temporal sections below read.
+#
+# The original (miRNAs_6_24.R:473-600) is one hand-edited block: it read the
+# 6 h matrix, defined condition first for 24 h and then for 6 h, and wrote only
+# the NE6 files. The NE24 files every later section reads were produced by
+# re-running that block on the 24 h matrix. Here the block is one function run
+# for both time points; the statistics are unchanged.
+#
+# ComBat_seq is applied as in the original. It is NOT part of S. Urquiza's
+# 2 Nov 2026 decision, which covered circRNA only - see docs/OPEN_ISSUES.md.
+de_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_DE_per_timepoint"))
 
-# Seleccionar sólo las columnas de interés (ajusta si es necesario)
-countdata <- countdata[, 6:13]
-countdata <- countdata[, -3]   # según tu caso particular
+run_mirna_de_timepoint <- function(tp) {
+  t_num <- sub("h$", "", tp)
+  lev   <- paste0(c("Ctrl_", "NE_"), t_num)
 
-# Matriz y +1 para evitar ceros
-countdata <- as.matrix(countdata)
-countdata <- countdata + 1
+  # 1) Counts (Ctrl reps then NE reps), +1 as in the original
+  countdata <- mirna_3v3[[tp]] + 1L
+  countdata_clean <- na.omit(countdata)
 
-# Eliminar filas con NA
-countdata_clean <- na.omit(countdata)
+  # 2) Condition and batch. Batch is the replicate index: Batch1, Batch2,
+  # Batch3 for rep1, rep2, rep4, as the original's positional labels were.
+  condition <- factor(ifelse(grepl("^Ctrl", colnames(countdata_clean)), lev[1], lev[2]),
+                      levels = lev)
+  rep_idx <- sub(".*_rep", "", colnames(countdata_clean))
+  batch   <- factor(paste0("Batch", match(rep_idx, sort(unique(rep_idx)))))
 
-# 2) Definir condición y batch (para ESTAS 6 muestras, 24 h)
-condition <- factor(c("Ctrl_24", "Ctrl_24", "Ctrl_24",
-                      "NE_24",  "NE_24",  "NE_24"),
-                    levels = c("Ctrl_24", "NE_24"))
-
-condition <- factor(c("Ctrl_6", "Ctrl_6", "Ctrl_6",
-                      "NE_6",  "NE_6",  "NE_6"),
-                    levels = c("Ctrl_6", "NE_6"))
-
-batch <- factor(c("Batch1", "Batch2", "Batch3",
-                  "Batch1", "Batch2", "Batch3"))
-
-coldata <- data.frame(
-  row.names  = colnames(countdata_clean),
-  condition  = condition,
-  batch      = batch
-)
-
-# 3) Combat-Seq (opcional)
-combat_counts <- ComBat_seq(counts = countdata_clean,
-                            batch  = coldata$batch,
-                            group  = coldata$condition)
-
-# 4) Crear DESeqDataSet (usando counts corregidos)
-dds <- DESeqDataSetFromMatrix(
-  countData = combat_counts,
-  colData   = coldata,
-  design    = ~ condition
-)
-
-# 5) Filtro de baja expresión (para miRNA)
-# Al menos 5 lecturas en al menos 3 muestras (ajusta a tu gusto)
-keep <- rowSums(counts(dds) >= 5) >= 3
-dds <- dds[keep,]
-
-# En este punto, revisa:
-nrow(dds)          # cuántos miRNAs quedan
-# Si aquí sale 0, el filtro es demasiado estricto para tus datos.
-
-# 6) DESeq2
-dds <- DESeq(dds)
-
-# 7) Transformación vst para QC
-vsdata <- vst(dds, blind = FALSE)
-
-# Distancias entre muestras
-sampleDists <- dist(t(assay(vsdata)))
-sampleDistMatrix <- as.matrix(sampleDists)
-rownames(sampleDistMatrix) <- vsdata$condition
-colnames(sampleDistMatrix) <- vsdata$condition
-
-colors <- colorRampPalette(rev(brewer.pal(9, "Blues")))(255)
-
-pheatmap(sampleDistMatrix,
-         clustering_distance_rows = sampleDists,
-         clustering_distance_cols = sampleDists,
-         col = colors,
-         fontsize = 10)
-
-plotPCA(vsdata, intgroup = "condition")
-
-# 8) Resultados y tabla combinada
-res   <- results(dds)         # contraste NE_24 vs Ctrl_24 (por defecto)
-sigs  <- res                  # si quieres, puedes filtrar por padj mas abajo
-
-# Normalized counts
-norm_counts <- counts(dds, normalized = TRUE)
-
-resdata <- merge(
-  as.data.frame(sigs),
-  as.data.frame(norm_counts),
-  by = "row.names",
-  sort = FALSE
-)
-names(resdata)[1] <- "miRNA_id"
-
-dim(resdata)  # debería ser (N genes) x (estadísticos + 6 columnas de counts)
-head(resdata)
-
-# Crear status basado en padj y log2FC
-resdata$status <- ifelse(
-  resdata$padj < 0.05 & resdata$log2FoldChange >= 0.5, "Upregulated",
-  ifelse(
-    resdata$padj < 0.05 & resdata$log2FoldChange <= -0.5, "Downregulated",
-    "NotSig"
+  coldata <- data.frame(
+    row.names  = colnames(countdata_clean),
+    condition  = condition,
+    batch      = batch
   )
-)
 
-res_sig <- subset(resdata, status != "NotSig")
+  # 3) ComBat_seq
+  combat_counts <- ComBat_seq(counts = countdata_clean,
+                              batch  = coldata$batch,
+                              group  = coldata$condition)
 
-write.table(resdata,
-            file = "DE_miRNA_All_with_status_NE6.txt",
-            sep = "\t",
-            quote = FALSE,
-            row.names = FALSE)
+  # 4) DESeqDataSet on the corrected counts
+  dds <- DESeqDataSetFromMatrix(
+    countData = combat_counts,
+    colData   = coldata,
+    design    = ~ condition
+  )
 
-write.table(res_sig,
-            file = "DE_miRNA_Significant_only_NE6.txt",
-            sep = "\t",
-            quote = FALSE,
-            row.names = FALSE)
+  # 5) At least 5 reads in at least 3 samples
+  keep <- rowSums(counts(dds) >= 5) >= 3
+  dds <- dds[keep,]
+  message("[R03] ", tp, ": ", nrow(dds), " miRNAs after the expression filter")
 
-write.table(subset(res_sig, status == "Upregulated"),
-            "DE_miRNA_Up_NE6.txt", sep="\t", quote=FALSE, row.names=FALSE)
+  # 6) DESeq2
+  dds <- DESeq(dds)
 
-write.table(subset(res_sig, status == "Downregulated"),
-            "DE_miRNA_Down_NE6.txt", sep="\t", quote=FALSE, row.names=FALSE)
+  # 7) QC (sample-distance heatmap and PCA only). The original called vst(),
+  # which stops below 1,000 rows - fewer than the rat miRBase set holds. The
+  # other miRNA sections use varianceStabilizingTransformation(); so does this.
+  vsdata <- varianceStabilizingTransformation(dds, blind = FALSE)
+  sampleDists <- dist(t(assay(vsdata)))
+  sampleDistMatrix <- as.matrix(sampleDists)
+  rownames(sampleDistMatrix) <- vsdata$condition
+  colnames(sampleDistMatrix) <- vsdata$condition
+  colors <- colorRampPalette(rev(brewer.pal(9, "Blues")))(255)
 
-table(resdata$status)
+  png(file.path(de_dir, paste0("Heatmap_sample_distances_NE", t_num, ".png")),
+      width = 1800, height = 1600, res = 250)
+  pheatmap(sampleDistMatrix,
+           clustering_distance_rows = sampleDists,
+           clustering_distance_cols = sampleDists,
+           col = colors,
+           fontsize = 10)
+  dev.off()
+  ggsave(file.path(de_dir, paste0("PCA_NE", t_num, ".png")),
+         plotPCA(vsdata, intgroup = "condition"), width = 6, height = 5, dpi = 300)
+
+  # 8) Results and the combined table
+  res   <- results(dds)         # NE vs Ctrl at this time point
+  sigs  <- res
+
+  norm_counts <- counts(dds, normalized = TRUE)
+
+  resdata <- merge(
+    as.data.frame(sigs),
+    as.data.frame(norm_counts),
+    by = "row.names",
+    sort = FALSE
+  )
+  names(resdata)[1] <- "miRNA_id"
+
+  resdata$status <- ifelse(
+    resdata$padj < 0.05 & resdata$log2FoldChange >= 0.5, "Upregulated",
+    ifelse(
+      resdata$padj < 0.05 & resdata$log2FoldChange <= -0.5, "Downregulated",
+      "NotSig"
+    )
+  )
+
+  res_sig <- subset(resdata, status != "NotSig")
+
+  sfx <- paste0("NE", t_num)
+  write.table(resdata,
+              file = file.path(de_dir, paste0("DE_miRNA_All_with_status_", sfx, ".txt")),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+  write.table(res_sig,
+              file = file.path(de_dir, paste0("DE_miRNA_Significant_only_", sfx, ".txt")),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+  write.table(subset(res_sig, status == "Upregulated"),
+              file.path(de_dir, paste0("DE_miRNA_Up_", sfx, ".txt")),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+  write.table(subset(res_sig, status == "Downregulated"),
+              file.path(de_dir, paste0("DE_miRNA_Down_", sfx, ".txt")),
+              sep = "\t", quote = FALSE, row.names = FALSE)
+
+  print(table(resdata$status))
+  invisible(resdata)
+}
+
+for (.tp in c("6h", "24h")) run_mirna_de_timepoint(.tp)
 
 #####tiempo análisis
 # miRNA_temporal_summary.R
@@ -660,8 +669,8 @@ library(readr)
 
 # ------------ 0. INPUTS: CAMBIA AQUÍ LAS RUTAS  ------------
 
-de_6_file  <- "DE_miRNA_All_with_status_NE6.txt"   # archivo 6h
-de_24_file <- "DE_miRNA_All_with_status_NE24.txt"  # archivo 24h
+de_6_file  <- file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt")   # archivo 6h
+de_24_file <- file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt")  # archivo 24h
 
 outdir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_temporal_summary"))
 if (!dir.exists(outdir)) dir.create(outdir)
@@ -800,8 +809,8 @@ library(UpSetR)
 
 # ---------- 0. INPUTS: ajusta rutas y tipo de lectura ----------
 
-de_6_file  <- "DE_miRNA_All_with_status_NE6.txt"
-de_24_file <- "DE_miRNA_All_with_status_NE24.txt"
+de_6_file  <- file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt")
+de_24_file <- file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt")
 
 outdir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_volcano_upset"))
 if (!dir.exists(outdir)) dir.create(outdir)
@@ -958,8 +967,8 @@ library(UpSetR)
 
 # ---------- 0. INPUTS: ajusta rutas y tipo de lectura ----------
 
-de_6_file  <- "DE_miRNA_All_with_status_NE6.txt"
-de_24_file <- "DE_miRNA_All_with_status_NE24.txt"
+de_6_file  <- file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt")
+de_24_file <- file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt")
 
 outdir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_volcano_upset"))
 if (!dir.exists(outdir)) dir.create(outdir)
@@ -1134,8 +1143,8 @@ library(dplyr)
 library(readr)
 
 # Cargar tus archivos procesados (los que tú generaste)
-res6  <- read.table("DE_miRNA_All_with_status_NE6.txt",  header = TRUE, sep = "\t")
-res24 <- read.table("DE_miRNA_All_with_status_NE24.txt", header = TRUE, sep = "\t")
+res6  <- read.table(file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt"),  header = TRUE, sep = "\t")
+res24 <- read.table(file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt"), header = TRUE, sep = "\t")
 
 # Filtrar solo los Up y Down reales (padj < 0.05 & |log2FC| >= 0.5)
 up_6h    <- res6  %>% filter(status == "Upregulated")   %>% pull(miRNA_id)
@@ -1172,11 +1181,8 @@ library(sva)   # <-- para ComBat_seq
 
 # -------- 0. INPUTS --------
 
-file_6h  <- .mirna_counts("miR.Counts_C6_NE6_3v3_new.csv")
-file_24h <- .mirna_counts("miR.Counts_C24_NE24_3v3_new.csv")
-
-outdir_lrt   <- "miRNA_LRT_temporal"
-outdir_mfuzz <- "miRNA_Mfuzz_temporal"
+outdir_lrt   <- ensure_out_dir(file.path(.suz_out_root, "miRNA_LRT_temporal"))
+outdir_mfuzz <- ensure_out_dir(file.path(.suz_out_root, "miRNA_Mfuzz_temporal"))
 
 if (!dir.exists(outdir_lrt))   dir.create(outdir_lrt)
 if (!dir.exists(outdir_mfuzz)) dir.create(outdir_mfuzz)
@@ -1187,57 +1193,16 @@ min_samples <- 3    # en al menos 3 muestras
 
 # -------- 1. Cargar matrices de counts (6h y 24h) --------
 
-counts_6_raw  <- read.csv(file_6h,  header = TRUE,
-                          row.names = 1, check.names = FALSE)
-counts_24_raw <- read.csv(file_24h, header = TRUE,
-                          row.names = 1, check.names = FALSE)
-
-# Selección de columnas de counts (ajusta si cambia el formato)
-# Aquí asumo que 6:13 son H1, H2, SQ1, SQ2, SQ13, SQ14 (6h)
-# y análogo para 24h: H3, H4, SQ3, SQ4, SQ15, SQ16
-counts_6  <- counts_6_raw[, 6:13]
-counts_6  <- counts_6[, -3]   # deja 6 columnas (H1,H2,SQ1,SQ2,SQ13,SQ14)
-
-counts_24 <- counts_24_raw[, 6:13]
-counts_24 <- counts_24[, -3]  # análogo 24h
-
-# Convierte a matriz (del subset, no del raw completo)
-counts_6  <- as.matrix(counts_6_raw)
-counts_24 <- as.matrix(counts_24_raw)
+# Built by name from the sample sheet (see load_mirna_3v3() above).
+counts_6  <- mirna_3v3[["6h"]]
+counts_24 <- mirna_3v3[["24h"]]
 
 # Mantener sólo miRNAs presentes en ambos tiempos
 common_ids <- intersect(rownames(counts_6), rownames(counts_24))
 counts_6   <- counts_6[common_ids, ]
 counts_24  <- counts_24[common_ids, ]
 
-# Renombrar columnas según condición (usando tu mapeo H/SQ)
-# 6 h:
-# H1 -> Ctrl6_rep1 (N1)
-# H2 -> NE6_rep1   (N1)
-# SQ1 -> Ctrl6_rep2 (N2)
-# SQ2 -> NE6_rep2   (N2)
-# SQ13 -> Ctrl6_rep4 (N4)
-# SQ14 -> NE6_rep4   (N4)
-colnames(counts_6) <- c("Ctrl6_rep1","NE6_rep1",
-                        "Ctrl6_rep2","NE6_rep2",
-                        "Ctrl6_rep4","NE6_rep4")
-
-# 24 h:
-# H3 -> Ctrl24_rep1 (N1)
-# H4 -> NE24_rep1   (N1)
-# SQ3 -> Ctrl24_rep2 (N2)
-# SQ4 -> NE24_rep2   (N2)
-# SQ15 -> Ctrl24_rep4 (N4)
-# SQ16 -> NE24_rep4   (N4)
-colnames(counts_24) <- c("Ctrl24_rep1","NE24_rep1",
-                         "Ctrl24_rep2","NE24_rep2",
-                         "Ctrl24_rep4","NE24_rep4")
-
-# Reordenar para tener primero todos los Ctrl y luego los NE por tiempo
-counts_6  <- counts_6[,  c("Ctrl6_rep1","Ctrl6_rep2","Ctrl6_rep4",
-                           "NE6_rep1","NE6_rep2","NE6_rep4")]
-counts_24 <- counts_24[, c("Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-                           "NE24_rep1","NE24_rep2","NE24_rep4")]
+# Columns are already Ctrl6_rep1 ... NE24_rep4, Ctrl before NE (load_mirna_3v3()).
 
 # Combinar en una sola matriz (12 muestras)
 counts_all <- cbind(counts_6, counts_24)
@@ -1257,10 +1222,11 @@ sampleTable_all <- data.frame(
                      levels = c("6h","24h"))
 )
 
-# Batches según corridas de secuenciación:
-# N1 -> H1, H2, H3, H4  (rep1 de cada condición/tiempo)
-# N2 -> SQ1, SQ2, SQ3, SQ4  (rep2)
-# N4 -> SQ13, SQ14, SQ15, SQ16  (rep4)
+# Batch by replicate index (rep1 -> N1, rep2 -> N2, rep4 -> N4), as the
+# original's positional labels assigned it. The original comment here read the
+# batches as sequencing runs (N1 = H1-H4, N2 = SQ1-SQ4, N4 = SQ13-SQ16); under
+# the confirmed sample set the replicate index no longer coincides with that
+# grouping at 24 h. See docs/OPEN_ISSUES.md.
 sampleTable_all$batch <- factor(c("N1","N2","N4",
                                   "N1","N2","N4",
                                   "N1","N2","N4",
@@ -1405,11 +1371,11 @@ library(Biobase)
 # -------- 0. INPUTS --------
 
 # Archivos DE por tiempo (los que tú generaste con status)
-de_6_file  <- "DE_miRNA_All_with_status_NE6.txt"
-de_24_file <- "DE_miRNA_All_with_status_NE24.txt"
+de_6_file  <- file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt")
+de_24_file <- file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt")
 
 # Carpeta donde ya guardaste la matriz VST por grupo
-outdir_mfuzz <- "miRNA_Mfuzz_temporal"
+outdir_mfuzz <- ensure_out_dir(file.path(.suz_out_root, "miRNA_Mfuzz_temporal"))
 
 vst_file <- file.path(outdir_mfuzz,
                       "miRNA_VST_group_means_for_Mfuzz.txt")
@@ -1527,11 +1493,11 @@ library(readr)
 
 # -------- 0. INPUTS --------
 
-de6_file  <- "DE_miRNA_All_with_status_NE6.txt"
-de24_file <- "DE_miRNA_All_with_status_NE24.txt"
-mfuzz_file <- "miRNA_Mfuzz_temporal/miRNA_Mfuzz_clusters.csv"
+de6_file  <- file.path(de_dir, "DE_miRNA_All_with_status_NE6.txt")
+de24_file <- file.path(de_dir, "DE_miRNA_All_with_status_NE24.txt")
+mfuzz_file <- file.path(.suz_out_root, "miRNA_Mfuzz_temporal", "miRNA_Mfuzz_clusters.csv")
 
-out_file <- "miRNA_temporal_MEGA_TABLE.csv"
+out_file <- file.path(.suz_out_root, "miRNA_temporal_MEGA_TABLE.csv")
 
 # -------- 1. Leer datos DE 6h y 24h --------
 

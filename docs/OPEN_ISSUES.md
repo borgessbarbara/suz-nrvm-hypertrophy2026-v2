@@ -12,37 +12,37 @@ what is *not* settled.
 
 ## Index by owner
 
-A round of decisions on 14 Oct 2026 (B. Borges) closed eleven items. What is
-left is blocked on someone else or on executing a run — with two exceptions,
-noted below, deliberately left open.
+A round of decisions on 14 Oct 2026 (B. Borges) closed eleven items. S.
+Urquiza's email of 2 Nov 2026 and his two file packages
+(`NE_NRVM_Barbara_resource_recovery_v1`, `rev2reponrvmpaper`) closed §5.3,
+§6.1 and §7.2, set the release to Ensembl 115, and narrowed §5.1 and §6.2.
 
 **Unrecoverable — nobody can supply these**
 §4.1 the `exons/` split command · §4.2 which codpot run was final ·
-§5.1 the 6 h miRge command and `DESmetadata_24h.csv` ·
+§5.1 the 6 h miRge command and `DESmetadata_24h.csv` (both reconstructed) ·
 §8.2 the notebook variant behind the frozen tables
 
-**S. Urquiza — still open by choice**
-§3.4 StringTie flags · §7.2 ComBat_seq
+**S. Urquiza — still open**
+§3.4 StringTie flags · §5.4 ComBat_seq in the miRNA DE (R03) ·
+§6.3 the producer of the four `miRNAs_*hr.txt` lists
 
 **S. Urquiza — inputs to supply**
-§5.2 small-RNA FASTQ checksums · §5.3 which four small-RNA libraries were
-dropped · §6.1 `TFLink_All.tsv` and the three Cytoscape
-GRN exports · §6.2 the 12 miRWalk files and miRBase `mature.fa` · §12.3 the
-Affinity and Cytoscape sources
+§5.1 the miRBase release · §5.2 small-RNA FASTQ checksums · §6.2 the three
+6 h-Up miRWalk files · §12.3 the Affinity and Cytoscape sources
 
 **Needs a run, not a decision**
 §7.5 the circRNA reconstruction · §11.1 the two new panels against the
 published figures · §15 loose ends · "Closes on the re-run" below
 
 **S. Urquiza — manuscript text**
-§14, now twenty items
+§14, now twenty-one items
 
 ### What blocks what
 
 | Blocked | By |
 |---|---|
-| Figure 4A-B and S4A | §6.1 |
-| Figure 5B-C | §6.2 |
+| Figure 5B-C (6 h Up) | §6.2 |
+| R14 FASTA section → stages 12/16 (IntaRNA) → R21 | §6.3 |
 | Confirming the two new panels (Fig 3C circRNA, S3A-B mRNA/miRNA) | §11.1 — needs a run |
 | Confirming the circRNA reconstruction | §7.5 — needs a run |
 
@@ -52,8 +52,11 @@ listed is now either built by the pipeline (STAR index, refFlat, BWA index,
 It is gated only on being run.
 
 **Not on this list: the reference release.** Release 115 with the GRCr8 primary
-assembly is a settled forward decision (B. Borges, 8 Oct 2026). Everything,
-including the circRNA analysis, will be re-run at 115 and the results compared.
+assembly is a settled forward decision (B. Borges, 8 Oct 2026; confirmed by S.
+Urquiza, 2 Nov 2026: "use Ensembl 115 consistently"). `metadata/reference_release.tsv`
+marks 115 active. Everything, including the circRNA analysis, will be re-run at
+115 and the results compared against `metadata/manuscript_checkpoints.tsv`
+(R26 writes `checkpoints_vs_manuscript.tsv`).
 
 **Also not on this list: the three accepted analysis changes.** §7.1 (BSJ ≥ 2),
 §7.3 (CIRI-AS on all samples) and §12.1 (lncRNA fold-change cutoff) are
@@ -192,34 +195,52 @@ The exact **miRBase release** is also unrecorded. That `-db mirbase` was used
 rather than miRGeneDB is confirmed (S. Urquiza, 2 Jul 2026); the release is
 not.
 
-**Needed from S. Urquiza:** the 6 h command, `DESmetadata_24h.csv`, and the
-miRBase release.
+**Partly closed (S. Urquiza, 2 Nov 2026).** The 6 h command was not recovered;
+his package carries a template reconstructed from the 24 h command
+(`archive/resource_recovery_v1_original/commands/`). Stage 11 now runs both
+time points with the 24 h flags and labels the 6 h run as reconstructed.
+`DESmetadata_24h.csv` is unrecoverable; stage 11 writes `DESmetadata_<tp>.csv`
+(`sample,group`) from the sample sheet, labelled reconstructed. miRge's own DE
+output is not read downstream, so this affects only the miRge report.
+
+`data/external/mature.fa` (md5 `c0fbc0ae2aa8241afeae4b89fea9ed0f`, 48,885
+records, 764 `rno`) arrived in `rev2reponrvmpaper`. The record count is
+consistent with miRBase 22.1, but the release is not recorded.
+
+**Still needed from S. Urquiza:** the miRBase release, or a check of the md5
+above against the official 22.1 `mature.fa`.
 
 ### 5.2 Small-RNA FASTQ checksums
 
 16 rows in `metadata/fastq_manifest.tsv` are still `TO_FILL` — paths, sizes
 and MD5s. The 32 long-RNA rows are complete.
 
-### 5.3 Which four small-RNA libraries were dropped
+### 5.3 Which four small-RNA libraries were dropped — CLOSED
 
-`metadata/smallRNA_samples.tsv` lists 16 libraries and, in Seba's starter sheet
-and in every version since, marked all 16 `include_final_analysis = yes`. That
-cannot be right: R03 consumes `miR.Counts_C6_NE6_3v3_new.csv` and
-`miR.Counts_C24_NE24_3v3_new.csv`, which are **3 v 3** — 12 libraries. Four
-were dropped and nothing records which.
+**Decided by S. Urquiza (2 Nov 2026):** "For small RNA the same biological
+samples were excluded: SQ5_mi, SQ6_mi, SQ3_mi, and SQ4_mi." These are now
+`no_excluded_from_final_DE` in `metadata/smallRNA_samples.tsv`, and his
+`final_sample_inclusion.tsv` is committed verbatim in `metadata/`. Stage 11
+runs all 16 libraries; R03 selects the 12 included ones by `sample_id`, so no
+sample ID is hard-coded.
 
-**Total-RNA and small-RNA sequencing are two distinct protocols**
-(B. Borges, 20 Oct 2026): separate library preparations, separate runs,
-separate QC. So the four dropped here **need not be the same biological
-replicates** as the four excluded from the long-RNA DE (§8.1: SQ5, SQ6, SQ3,
-SQ4). Do not assume the exclusion carries across branches.
+Provenance note: the comments at `miRNAs_6_24.R:45-50` name different 24 h
+columns. They are superseded by this decision and were removed from R03 with
+the positional column code.
 
-The flags are now `TO_CONFIRM` for all 16 rather than a `yes` that contradicts
-the input files.
+### 5.4 ComBat_seq in the miRNA DE — not covered by the 2 Nov decision
 
-**Needed:** the four small-RNA libraries dropped from the 3 v 3 matrices, and
-whether the drop was a QC failure in the small-RNA prep or a deliberate match
-to the long-RNA design.
+Seba's decision removed ComBat_seq from the final **circRNA** DE (§7.2). R03
+still applies `ComBat_seq` to the miRNA counts, as the original did
+(`miRNAs_6_24.R`), in the per-time-point DE, the LRT and the Mfuzz input.
+
+`batch` in R03 is now the replicate index (Batch1, 2, 4). The original grouped
+by sequencing run (N1 = H1-4, N2 = SQ1-4, N4 = SQ13-16). With SQ3_mi/SQ4_mi
+dropped those two definitions still agree at 6 h but not at 24 h, where
+replicate 2 is H3_mi/H4_mi and replicate 1 is SQ15_mi/SQ16_mi.
+
+**Needed from S. Urquiza:** keep ComBat_seq for miRNA or not, and if kept,
+which batch definition.
 
 ## Stages 13-16 — the circRNA branch
 
@@ -255,14 +276,9 @@ off the new run, not carried over. No Methods text changes.
 | Final figure script | nominal `p < 0.05` and `abs(log2FC) >= 0.5`, **no ComBat_seq** (`25_recreate_circRNA_volcanoes_with_all_NS.R:26-27`) |
 | Methods | silent |
 
-`--use-combat` exists so the historical route can be reproduced for
-comparison; it is **off** by default.
-
-Note that `batch` maps 1:1 to replicate index (`01_circexp3.Rmd:124`, `:212`),
-so dropping replicate 3 removes **Batch3 entirely**. The exclusion is
-batch-aligned, not random — which matters if ComBat_seq is retained anywhere.
-
-**Needed:** confirmation that the final tables came from the no-ComBat route.
+**CLOSED (S. Urquiza, 2 Nov 2026): ComBat_seq is not part of the final circRNA
+DE.** The `--use-combat` option and the `sva` branch were removed from R04b; the
+historical route stays in the archived notebooks only. For miRNA see §5.4.
 
 ### 7.3 CIRI-AS covers SQ13-SQ16 only
 
@@ -348,9 +364,9 @@ is computed and then not used.
 `Rattus_norvegicus.GRCr8.114.gtf` — same assembly as the project lock, one
 annotation release earlier.
 
-**Not a decision — closes on the re-run.** Release 115 is settled, and the
-circRNA branch is re-run with everything else, at which point this gap simply
-does not exist. Listed under "Closes on the re-run" below.
+**Not a decision — closes on the re-run.** Release 115 is settled (S. Urquiza,
+2 Nov 2026), and the circRNA branch is re-run with everything else, at which
+point this gap simply does not exist. Listed under "Closes on the re-run" below.
 
 Nothing to do but note it in the Methods: the published numbers came from 114.
 
@@ -368,7 +384,7 @@ not preserved.
 This is one of the three reasons `data/frozen/` exists. See
 `data/frozen/README.md`.
 
-### 8.3 The frozen tables are Ensembl 114; the pipeline is pinned to 116
+### 8.3 The frozen tables are Ensembl 114; the pipeline is pinned to 115
 
 Both releases are GRCr8, so coordinates are unaffected — but gene names and
 biotypes move between releases, and those feed Figure 2B's class counts and the
@@ -436,16 +452,18 @@ pairing argument is strong but it is an inference, not a document.
 
 ## R05 — TF and KEGG integration
 
-### 6.1 Four inputs missing
+### 6.1 Four inputs missing — CLOSED
 
-| Missing | Note |
-|---|---|
-| `TFLink_All.tsv` | plus its version or download date |
-| `GRN_NE06_*` edge export | manual Cytoscape export, not reproducible from the pipeline |
-| `GRN_NE24_*` edge export | as above |
-| `Merged_Network_*` edge export | as above |
+All four arrived from S. Urquiza (`rev2reponrvmpaper`, 2 Nov 2026) and are in
+`data/external/` with md5s in its README:
 
-Blocks Figures 4A-B and S4A.
+- `TFLink_Rattus_norvegicus_interactions_All_simpleFormat_v1.0.tsv` (TFLink
+  v1.0, "All" set). No stage reads it; the GRN exports already carry the
+  TFLink columns. Committed as provenance.
+- `GRN_NE06_NORA_only_6h_GO_default_edge.csv`,
+  `GRN_NE24_NORA_only_24h_go_default_edge.csv`,
+  `Merged_Network_6_24_default_edge.csv`: manual Cytoscape exports, not
+  reproducible from the pipeline. R05 finds them through `find_input()`.
 
 ## R13, R17 — the two new panels
 
@@ -465,15 +483,31 @@ their output has never been checked against the published figures.
 
 ## R14 — miRNA/mRNA integration
 
-### 6.2 Three inputs missing
+### 6.2 miRWalk inputs: 9 of 12 supplied
 
-| Missing | Note |
+`data/external/` now holds 9 `miRWalk_miRNA_Targets_*.csv` files (all six
+24 h files and the three 6 h DOWN files) and `mature.fa` (release: §5.1).
+
+| Still missing | Note |
 |---|---|
-| the 12 `miRWalk_miRNA_Targets_*.csv` files | also read by R22 |
-| miRBase `mature.fa` | plus the exact release — see §5.1 |
+| `miRWalk_miRNA_Targets_3UTR_UP6.csv`, `..._5UTR_UP6.csv`, `..._CDS_UP6.csv` | in neither package; IntaRNA used `miRNAs_UP_6hr.fa`, so they existed. R14 skips the 6 h-Up combination; R21/R22 read what is present |
 | `miRDB target prediction data_4miRNAs_correlation.xls.xlsx` | optional, historical only |
 
-Blocks Figures 5B-C.
+Blocks the 6 h-Up part of Figures 5B-C.
+
+### 6.3 `miRNAs_{UP,DOWN}_{6,24}hr.txt` have no producer
+
+R14 reads four miRNA lists (`miRNAs_UP_24hr.txt`, `miRNAs_DOWN_24hr.txt`,
+`miRNAs_UP_6hr.txt`, `miRNAs_DOWN_6hr.txt`) to write the FASTA files IntaRNA
+uses. `metadata/stage_io.tsv` previously listed R14 as their producer; R14
+only reads them, and no stage or package writes them. They are now
+`NO PRODUCER` in `metadata/external_inputs.tsv`.
+
+Blocks R14's FASTA section, and through it stages 12/16 (IntaRNA) and R21.
+
+**Needed from S. Urquiza:** the files, or the rule that built them (most likely
+the up/down miRNA lists from R03's per-time-point DE, but that is not
+recorded).
 
 ## R16 — lncRNA volcanoes
 
@@ -537,7 +571,7 @@ node x/y coordinates plus the visual style.
 
 | # | Fix | From |
 |---|---|---|
-| 14.1 | `Rattus_norvegicus.mRatBN7.2.115.gtf` → **`Rattus_norvegicus.GRCr8.116.gtf`** (×2). The name in the draft has never existed — release 115 has no mRatBN7.2 build — and the re-run is at 116, so give the release actually used, not a corrected 115 | stage 00 |
+| 14.1 | `Rattus_norvegicus.mRatBN7.2.115.gtf` → **`Rattus_norvegicus.GRCr8.115.gtf`** (×2). The name in the draft has never existed: release 115 has no mRatBN7.2 build. The release is right (S. Urquiza, 2 Nov 2026); the assembly is not | stage 00 |
 | 14.2 | circRNA reference "Ensembl rat rn7 genome" → GRCr8 | stages 13-15 |
 | 14.3 | FEELnc window "200 bp to 100 kb" → "1 kb to 100 kb" | stage 09 |
 | 14.4 | miRge flags "(`-lib` and `-rat`)" → `-lib`, `-on rat`, `-db mirbase` | stage 11 |
@@ -556,20 +590,22 @@ node x/y coordinates plus the visual style.
 | 14.17 | **Add CIRI2 to the Methods.** The text names CIRI-AS but not CIRI2, and CIRI-AS cannot run without it: `CIRI_2_run_all_seba.sh:90` passes CIRI2's `.ciri` call set via `-C`. Cite Gao et al. 2018 for CIRI2 alongside the existing CIRI-AS citation | new |
 | 14.18 | **`bwa mem -T 19` is attributed to the wrong tool.** The text puts it under CIRIquant; the only recorded `-T 19` is `CIRI_2_run_all_seba.sh:84`, feeding CIRI2/CIRI-AS. CIRIquant runs BWA internally with its own settings | new |
 | 14.19 | Say that circRNA DE uses the raw `readNumber` BSJ counts from CIRCexplorer2 `annotate`. `circ_quant` runs, so CIRCscore is computed, but nothing downstream uses it — a reader told the pipeline is CLEAR will look for it | §13.1 |
-| 14.20 | The circRNA reference was GRCr8.114 in 2023 and is GRCr8.116 on the re-run. One sentence, since both are GRCr8 | §13.2 |
+| 14.20 | The circRNA reference was GRCr8.114 in 2023 and is GRCr8.115 on the re-run. One sentence, since both are GRCr8 | §13.2 |
+| 14.21 | **Figure 2A raw-input box**: long RNA paired-end, small RNA single-end; genome "GRCr8 / Ensembl release 115" (S. Urquiza, 2 Nov 2026) | new |
 
 ---
 
 ## Closes on the re-run
 
 Not decisions and not blockers — they resolve themselves once the pipeline is
-executed at release 116, and are listed only so nobody re-opens them as
-questions.
+executed at release 115, and are listed only so nobody re-opens them as
+questions. R26's `checkpoints_vs_manuscript.tsv` puts the rerun values next to
+the manuscript values recorded in `metadata/manuscript_checkpoints.tsv`.
 
 | # | Item |
 |---|---|
-| §8.3 | The frozen Ensembl-114 metadata tables get regenerated at 116; diff them and re-read Figure 2B / 2C / S2 off the new output |
-| §13.2 | The circRNA branch moves from GRCr8.114 to GRCr8.116 with everything else |
+| §8.3 | The frozen Ensembl-114 metadata tables get regenerated at 115; diff them and re-read Figure 2B / 2C / S2 off the new output |
+| §13.2 | The circRNA branch moves from GRCr8.114 to GRCr8.115 with everything else |
 | §3.2 | `reference_manifest.tsv` checksums populate automatically on the first stage 00 run |
 | §7.1, §7.3, §12.1 | The three accepted analysis changes take effect; the affected figures and counts must be re-read, not carried over |
 | §8.1 | The replicate renumbering changes which libraries R04/R04b keep. Any circRNA output made before 19 Oct 2026 used the wrong four and must be regenerated |
@@ -591,6 +627,9 @@ questions.
 | 15.7 | **The environments have never been solved.** `clear` was listed as a bioconda dependency and does not exist there, and `mirge3=3.0` pinned a version that does not exist — both would have failed `conda env create`. Fixed, but no solve has been run, so more may surface. `bash scripts/commands/create_envs.sh --dry-run` solves without installing |
 | 15.8 | **The image has never been built.** `Dockerfile` is statically validated only — every `COPY` source and every script it invokes exists, and all 8 `RUN` blocks parse as shell — but there is no Docker daemon on the machine it was written on. The first `docker build` is the real test |
 | 15.9 | `Dockerfile` uses `condaforge/miniforge3:latest` and CLEAR's `master`, so neither the base image nor CLEAR is pinned. After the first good build, pin both: `docker buildx imagetools inspect` gives the base digest for `--build-arg BASE_IMAGE`, and the image records CLEAR's at `/opt/CLEAR/INSTALLED_COMMIT` for `--build-arg CLEAR_REF` |
+| 15.10 | R08 finds the FEELnc table only under its historical name (`lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt`) and only directly in `--in-dir` (`08_feelnc_panels.R:45-53`). Stage 09 writes `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt`, so on a fresh run R08 stops. R14 now accepts both names. Not changed in R08 |
+| 15.11 | `metadata/external_inputs.tsv` rows `rn8.yml` (NOT SUPPLIED) and `rat_primary_assembly_orderr8.fa` (VERIFY) are stale: stage 12b writes the CIRIquant config, and §3.1/3.3 moved the circRNA branch to the stage 00 assembly. Not changed |
+| 15.12 | R26 calls `is_valid_gene_label()`, which is defined neither in R26 nor in the original `MASTER_results_report_builder_v3_8_1.R`. R26 stops at `report_cross_layer()`. The checkpoint table is written before that point, so it is unaffected. Not changed |
 
 ---
 

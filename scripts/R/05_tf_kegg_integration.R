@@ -38,6 +38,10 @@ dpi_png  <- .opt$dpi
 message("[R05] in-dir : ", base_dir)
 message("[R05] out-dir: ", out_dir)
 
+# Every input resolves by basename: --in-dir first, then data/external/ (the
+# Cytoscape GRN edge exports live there). See find_input() in lib/io.R.
+in_file <- function(f) find_input(f, in_dir = base_dir, what = f)
+
 suppressPackageStartupMessages({
   library(readr)
   library(dplyr)
@@ -47,27 +51,27 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
-early_lnc_path <- "early_lncRNA.csv"
-late_lnc_path  <- "late_lncRNA.csv"
-sust_lnc_path  <- "sustained_lncRNA.csv"
-early_novel_lnc_path <- "early_novel_lncRNA.csv"
-late_novel_lnc_path  <- "late_novel_lncRNA.csv"
-sust_novel_lnc_path  <- "sustained_novel_lncRNA.csv"
+early_lnc_path <- in_file("early_lncRNA.csv")
+late_lnc_path  <- in_file("late_lncRNA.csv")
+sust_lnc_path  <- in_file("sustained_lncRNA.csv")
+early_novel_lnc_path <- in_file("early_novel_lncRNA.csv")
+late_novel_lnc_path  <- in_file("late_novel_lncRNA.csv")
+sust_novel_lnc_path  <- in_file("sustained_novel_lncRNA.csv")
 
-lnc_de6_path  <- "NE_vs_Ctrl_6h_lncRNA_DE.txt"
-lnc_de24_path <- "NE_vs_Ctrl_24h_lncRNA_DE.txt"
+lnc_de6_path  <- in_file("NE_vs_Ctrl_6h_lncRNA_DE.txt")
+lnc_de24_path <- in_file("NE_vs_Ctrl_24h_lncRNA_DE.txt")
 
-cor_summary_path <- "correlation_summary_counts.csv"
-cor_early_path   <- "cor_early_annotated.csv"
-cor_late_path    <- "cor_late_annotated.csv"
+cor_summary_path <- in_file("correlation_summary_counts.csv")
+cor_early_path   <- in_file("cor_early_annotated.csv")
+cor_late_path    <- in_file("cor_late_annotated.csv")
 
-cor_gained_path    <- "correlations_gained_at_24h.csv"
-cor_lost_path      <- "correlations_lost_after_6h.csv"
-cor_late_only_path <- "correlations_late_only.csv"
+cor_gained_path    <- in_file("correlations_gained_at_24h.csv")
+cor_lost_path      <- in_file("correlations_lost_after_6h.csv")
+cor_late_only_path <- in_file("correlations_late_only.csv")
 
-kegg_only6_path  <- "KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt"
-kegg_only24_path <- "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"
-kegg_shared_path <- "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"
+kegg_only6_path  <- in_file("KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt")
+kegg_only24_path <- in_file("KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt")
+kegg_shared_path <- in_file("KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt")
 
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "Paper_Fig4_Fig5_FINAL_ONE_SCRIPT"))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -527,20 +531,20 @@ suppressPackageStartupMessages({
 })
 
 # Paths (uploaded files)
-edge_6h_path   <- "GRN_NE06_NORA_only_6h_GO_default_edge.csv"
-edge_24h_path  <- "GRN_NE24_NORA_only_24h_go_default_edge.csv"
-edge_merged_path <- "Merged_Network_6_24_default_edge.csv"
+edge_6h_path   <- in_file("GRN_NE06_NORA_only_6h_GO_default_edge.csv")
+edge_24h_path  <- in_file("GRN_NE24_NORA_only_24h_go_default_edge.csv")
+edge_merged_path <- in_file("Merged_Network_6_24_default_edge.csv")
 
-kegg_only6_path <- "KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt"
-kegg_only24_path <- "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"
-kegg_shared_path <- "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"
+kegg_only6_path <- in_file("KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt")
+kegg_only24_path <- in_file("KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt")
+kegg_shared_path <- in_file("KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt")
 
-de6_path  <- "NE_vs_Ctrl_6h_mRNA_DE.txt"
-de24_path <- "NE_vs_Ctrl_24h_mRNA_DE.txt"
+de6_path  <- in_file("NE_vs_Ctrl_6h_mRNA_DE.txt")
+de24_path <- in_file("NE_vs_Ctrl_24h_mRNA_DE.txt")
 
-early_path <- "early_mRNA.csv"
-late_path  <- "late_mRNA.csv"
-sustained_path <- "sustained_mRNA.csv"
+early_path <- in_file("early_mRNA.csv")
+late_path  <- in_file("late_mRNA.csv")
+sustained_path <- in_file("sustained_mRNA.csv")
 
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "TF_panels_out_DE_phase"))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
@@ -975,23 +979,23 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
-edge_6h_path     <- "GRN_NE06_NORA_only_6h_GO_default_edge.csv"
-edge_24h_path    <- "GRN_NE24_NORA_only_24h_go_default_edge.csv"
-edge_merged_path <- "Merged_Network_6_24_default_edge.csv"
+edge_6h_path     <- in_file("GRN_NE06_NORA_only_6h_GO_default_edge.csv")
+edge_24h_path    <- in_file("GRN_NE24_NORA_only_24h_go_default_edge.csv")
+edge_merged_path <- in_file("Merged_Network_6_24_default_edge.csv")
 
-kegg_only6_path  <- "KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt"
-kegg_only24_path <- "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"
-kegg_shared_path <- "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"
+kegg_only6_path  <- in_file("KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt")
+kegg_only24_path <- in_file("KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt")
+kegg_shared_path <- in_file("KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt")
 
-de6_path  <- "NE_vs_Ctrl_6h_mRNA_DE.txt"
-de24_path <- "NE_vs_Ctrl_24h_mRNA_DE.txt"
+de6_path  <- in_file("NE_vs_Ctrl_6h_mRNA_DE.txt")
+de24_path <- in_file("NE_vs_Ctrl_24h_mRNA_DE.txt")
 
-early_path     <- "early_mRNA.csv"
-late_path      <- "late_mRNA.csv"
-sustained_path <- "sustained_mRNA.csv"
+early_path     <- in_file("early_mRNA.csv")
+late_path      <- in_file("late_mRNA.csv")
+sustained_path <- in_file("sustained_mRNA.csv")
 
 # IMPORTANTE: este archivo debe venir del script Fig5
-pathways_selected_path <- file.path("Paper_Fig4_Fig5_FINAL_ONE_SCRIPT", "pathways_selected_for_TF.csv")
+pathways_selected_path <- file.path(.suz_out_root, "Paper_Fig4_Fig5_FINAL_ONE_SCRIPT", "pathways_selected_for_TF.csv")
 
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "Fig6_TF_panels_out_FINAL"))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)

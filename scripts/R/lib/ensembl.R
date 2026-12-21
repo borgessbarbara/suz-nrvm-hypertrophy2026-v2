@@ -10,8 +10,8 @@
 # cannot drift apart. Override for one run with ENSEMBL_RELEASE=114.
 #
 #   release 114 -> https://may2025.archive.ensembl.org
-#   release 115 -> https://sep2025.archive.ensembl.org
-#   release 116 -> https://jun2026.archive.ensembl.org   (active)
+#   release 115 -> https://sep2025.archive.ensembl.org   (active)
+#   release 116 -> https://jun2026.archive.ensembl.org
 #
 # Exports: connect_ensembl(), check_ensembl_connection(), suz_getBM(),
 #          suz_ensembl_release(), suz_ensembl_host().
@@ -34,7 +34,7 @@ suz_ensembl_release <- function(repo_root = NULL) {
       if (length(hit)) return(trimws(as.character(hit[1])))
     }
   }
-  "116"   # fall back to the active lock if the table is missing or unreadable
+  "115"   # fall back to the active lock if the table is missing or unreadable
 }
 
 SUZ_ENSEMBL_HOST_DEFAULT <- NULL   # resolved at call time from the release

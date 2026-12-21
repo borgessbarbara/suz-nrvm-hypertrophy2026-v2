@@ -2,8 +2,10 @@
 # lib/io.R - input resolution, delimiter sniffing, column matching, output.
 #
 # Exports:
-#   find_input()        locate an input by basename under --in-dir; stops with
-#                       the search path printed unless optional = TRUE
+#   find_input()        locate an input by basename under --in-dir, then
+#                       data/external/; stops with the search path printed
+#                       unless optional = TRUE
+#   suz_external_dir()  the data/external/ directory (or $SUZ_EXTERNAL_DIR)
 #   read_auto()         read a delimited file, sniffing tab/comma/semicolon
 #   choose_col()        resolve a column by exact name, then by regex
 #   ensure_out_dir()    create an output directory (with a Windows MAX_PATH hint)
@@ -15,9 +17,25 @@
 
 .suz_download_artifact_rx <- "\\(\\d+\\)\\.[A-Za-z0-9]+$"
 
+#' Directory holding the externally supplied inputs (data/external/).
+#'
+#' Override with the SUZ_EXTERNAL_DIR environment variable. These are the
+#' Cytoscape GRN exports, miRBase mature.fa and the miRWalk target tables; see
+#' data/external/README.md.
+suz_external_dir <- function() {
+  env <- Sys.getenv("SUZ_EXTERNAL_DIR", unset = "")
+  if (nzchar(env)) return(normalizePath(env, winslash = "/", mustWork = FALSE))
+  root <- tryCatch(suz_repo_root(), error = function(e) NA_character_)
+  if (is.na(root)) return(NA_character_)
+  normalizePath(file.path(root, "data", "external"), winslash = "/", mustWork = FALSE)
+}
+
 #' Build the ordered list of directories an input may live in.
+#'
+#' data/external/ comes last, so a file the pipeline produced under --in-dir
+#' always wins over a supplied one of the same name.
 suz_search_path <- function(in_dir = NULL, extra = character()) {
-  p <- c(in_dir, extra, ".")
+  p <- c(in_dir, extra, ".", suz_external_dir())
   p <- p[!is.na(p) & nzchar(p)]
   unique(normalizePath(p, winslash = "/", mustWork = FALSE))
 }

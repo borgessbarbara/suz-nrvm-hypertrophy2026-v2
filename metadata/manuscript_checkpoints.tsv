@@ -1,0 +1,62 @@
+group	checkpoint	source_file	filter	value	manuscript_value	manuscript_source	note
+1_inventory	protein-coding genes	transcriptome_overview_with_circRNA_counts.csv	label == "protein_coding"	sum:count	21981	Figure 2B	R06
+1_inventory	annotated lncRNA genes	transcriptome_overview_with_circRNA_counts.csv	label == "annotated lncRNA"	sum:count	16149	Figure 2B	R06
+1_inventory	novel lncRNA genes	transcriptome_overview_with_circRNA_counts.csv	label == "novel lncRNA"	sum:count	840	Figure 2B	R06
+1_inventory	snoRNA genes	transcriptome_overview_with_circRNA_counts.csv	label == "snoRNA"	sum:count	1778	Figure 2B	R06
+1_inventory	snRNA genes	transcriptome_overview_with_circRNA_counts.csv	label == "snRNA"	sum:count	1517	Figure 2B	R06
+1_inventory	miRNA genes	transcriptome_overview_with_circRNA_counts.csv	label == "miRNA"	sum:count	204	Figure 2B	R06
+1_inventory	circRNA unique loci (6 h + 24 h)	transcriptome_overview_with_circRNA_counts.csv	label == "circRNA"	sum:count	8736	Figure 2B	R06; OPEN_ISSUES circRNA inventory item: expected to change on the re-run
+1_inventory	annotated lncRNA transcripts	lncRNA_inventory_summary.tsv	source == "annotated" & metric == "total_transcripts"	sum:value	39276	Figure 2C	R07
+1_inventory	novel lncRNA transcripts	lncRNA_inventory_summary.tsv	source == "novel" & metric == "total_transcripts"	sum:value	1117	Figure 2C	R07
+2_DE_counts	mRNA DE 6h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "mRNA" & timepoint == "6h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	mRNA DE 6h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "mRNA" & timepoint == "6h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	mRNA DE 24h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "mRNA" & timepoint == "24h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	mRNA DE 24h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "mRNA" & timepoint == "24h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	lncRNA DE 6h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "lncRNA" & timepoint == "6h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	lncRNA DE 6h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "lncRNA" & timepoint == "6h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	lncRNA DE 24h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "lncRNA" & timepoint == "24h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	lncRNA DE 24h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "lncRNA" & timepoint == "24h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	miRNA DE 6h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "miRNA" & timepoint == "6h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	miRNA DE 6h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "miRNA" & timepoint == "6h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	miRNA DE 24h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "miRNA" & timepoint == "24h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	miRNA DE 24h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "miRNA" & timepoint == "24h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	circRNA DE 6h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "circRNA" & timepoint == "6h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	circRNA DE 6h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "circRNA" & timepoint == "6h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	circRNA DE 24h UP	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "circRNA" & timepoint == "24h" & direction == "UP"	sum:n			R09; manuscript value not recorded in the repo
+2_DE_counts	circRNA DE 24h DOWN	Figure2C_timepoint_DE_RNA_counts_by_class_direction.csv	rna_class == "circRNA" & timepoint == "24h" & direction == "DOWN"	sum:n			R09; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Early UP	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Early DOWN	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Sustained UP	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Sustained DOWN	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Late UP	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	mRNA Late DOWN	Figure3B_mRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	lncRNA Early UP	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "UP"	sum:n	62	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	lncRNA Early DOWN	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "DOWN"	sum:n	86	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	lncRNA Sustained UP	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "UP"	sum:n	86	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	lncRNA Sustained DOWN	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "DOWN"	sum:n	172	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	lncRNA Late UP	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "UP"	sum:n	109	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	lncRNA Late DOWN	Figure3B_lncRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "DOWN"	sum:n	227	Results text (Figure 3B panel published as 145/275/328 is stale)	R10
+3_temporal_phase	miRNA Early UP	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	miRNA Early DOWN	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	miRNA Sustained UP	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	miRNA Sustained DOWN	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	miRNA Late UP	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	miRNA Late DOWN	Figure3B_miRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Early UP	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Early DOWN	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Early" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Sustained UP	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Sustained DOWN	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Sustained" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Late UP	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "UP"	sum:n			R10; manuscript value not recorded in the repo
+3_temporal_phase	circRNA Late DOWN	Figure3B_circRNA_temporal_counts_with_labels.csv	phase == "Late" & direction == "DOWN"	sum:n			R10; manuscript value not recorded in the repo
+4_KEGG_TF	KEGG pathways Only6h	SUPP_Fig5_full_KEGG_stats_wide.csv	KEGG_group == "Only6h"	n_distinct:ID			R05; manuscript value not recorded in the repo
+4_KEGG_TF	KEGG pathways Shared	SUPP_Fig5_full_KEGG_stats_wide.csv	KEGG_group == "Shared"	n_distinct:ID			R05; manuscript value not recorded in the repo
+4_KEGG_TF	KEGG pathways Only24h	SUPP_Fig5_full_KEGG_stats_wide.csv	KEGG_group == "Only24h"	n_distinct:ID			R05; manuscript value not recorded in the repo
+4_KEGG_TF	TF x KEGG pairs (DE + phase context)	SUPP_TF_by_KEGG_counts_context_DE_phase.csv		nrow			R05; manuscript value not recorded in the repo
+4_KEGG_TF	distinct TFs (DE + phase context)	SUPP_TF_by_KEGG_counts_context_DE_phase.csv		n_distinct:TF			R05; manuscript value not recorded in the repo
+5_ceRNA	coherent lncRNA-miRNA-mRNA triplets	COHERENT_lncRNA_miRNA_mRNA_triplets.csv		nrow			R21, before the MFE filter; manuscript value not recorded in the repo
+5_ceRNA	UP-DOWN-UP triplets, MFE <= -20	axis_UP_DOWN_UP_triplets.csv		n_distinct:triplet_id	197	Figure 6A	R24 05_by_expression_axis
+5_ceRNA	UP-DOWN-UP triplets, Sustained	axis_UP_DOWN_UP_triplets.csv	ncRNA_phase == "Sustained"	n_distinct:triplet_id	96	Figure 6A	R24; phase taken as ncRNA_phase (assumption, check against the figure legend)
+5_ceRNA	UP-DOWN-UP triplets, Late	axis_UP_DOWN_UP_triplets.csv	ncRNA_phase == "Late"	n_distinct:triplet_id	101	Figure 6A	R24; phase taken as ncRNA_phase (assumption, check against the figure legend)
+5_ceRNA	DOWN-UP-DOWN triplets, MFE <= -20	axis_DOWN_UP_DOWN_triplets.csv		n_distinct:triplet_id	2396	Figure 6B	R24 05_by_expression_axis
+5_ceRNA	DOWN-UP-DOWN triplets, lncRNA	axis_DOWN_UP_DOWN_triplets.csv	ncRNA_type == "lncRNA"	n_distinct:triplet_id	2387	Figure 6B	R24
+5_ceRNA	DOWN-UP-DOWN triplets, circRNA	axis_DOWN_UP_DOWN_triplets.csv	ncRNA_type == "circRNA"	n_distinct:triplet_id	9	Figure 6B	R24

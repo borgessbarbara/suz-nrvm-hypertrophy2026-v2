@@ -26,14 +26,18 @@ the manuscript Methods do not match the code.
 | | |
 |---|---|
 | Genome | `Rattus_norvegicus.GRCr8.dna.primary_assembly.fa` (chromosomes `1..20 X Y MT`, concatenated) |
-| Annotation | `Rattus_norvegicus.GRCr8.116.gtf` |
-| Ensembl release | **116**  (114 and 115 also selectable) |
-| biomaRt | `https://jun2026.archive.ensembl.org` (= `ensembl_mart_116`) |
+| Annotation | `Rattus_norvegicus.GRCr8.115.gtf` |
+| Ensembl release | **115**  (114 and 116 also selectable) |
+| biomaRt | `https://sep2025.archive.ensembl.org` (= `ensembl_mart_115`) |
 
 The release is set in **one place**, `metadata/reference_release.tsv`. Its
 `active` column drives the GTF path, the FASTA URLs and the biomaRt archive
 together, so the annotation and the genome can never drift apart. Override for
-a single run with `ENSEMBL_RELEASE=114` or `=115`.
+a single run with `ENSEMBL_RELEASE=114` or `=116`.
+
+Release 115 is the final-run decision (S. Urquiza, 2 Nov 2026). Stage 00
+writes the exact FASTA and GTF basenames and their md5s into
+`metadata/reference_manifest.tsv`, so the run's reference is recorded.
 
 ```bash
 # which release will actually be used, and is the archive reachable?
@@ -56,11 +60,17 @@ small-RNA rows are still `TO_FILL`.
 **2. The references.** `scripts/bash/00_download_references.sh` fetches them, or
 pass your own with `--genome-fasta` and `--gtf`.
 
-**3. External resources** listed in `metadata/external_inputs.tsv` — 29 rows.
+**3. External resources** listed in `metadata/external_inputs.tsv` — 34 rows.
 The circRNA branch needs `rn8.yml`, `rn8.refflat.nochr.txt`, a STAR index,
-`CIRI2.pl` and `CIRI_AS.pl`; the miRNA and TF integration need
-`TFLink_All.tsv`, the 12 miRWalk target files and miRBase `mature.fa`. Each
-stage that needs one of these fails with a pointer rather than guessing.
+`CIRI2.pl` and `CIRI_AS.pl`. The inputs S. Urquiza supplied on 2 Nov 2026 are
+committed in `data/external/` (md5s in its README) and every R stage searches
+there: the three Cytoscape GRN edge exports, TFLink v1.0 "All", miRBase
+`mature.fa` and 9 of the 12 miRWalk target files (the three 6 h-Up files are
+still missing). Each stage that needs a missing input fails with a pointer
+rather than guessing.
+
+For stage 11, set `SMALLRNA_FASTQ_DIR` (the small-RNA FASTQs) and `MIRGE_LIB`
+(the miRge3.0 library directory).
 
 Add `--skip-circrna` to run everything that does not depend on them.
 
@@ -180,7 +190,7 @@ script's header. Nothing has a path baked in.
 
 | # | Script | Env | What it does |
 |---|---|---|---|
-| 00 | `00_download_references.sh` | qc_align | GRCr8 primary-assembly FASTA + GRCr8.116 GTF |
+| 00 | `00_download_references.sh` | qc_align | GRCr8 primary-assembly FASTA + GRCr8.115 GTF |
 | 01 | `01_qc_raw.sh` | qc_align | FastQC on raw reads |
 | 02 | `02_trim_fastp.sh` | qc_align | fastp trimming |
 | 03 | `03_qc_trimmed.sh` | qc_align | FastQC on trimmed reads |
@@ -195,7 +205,7 @@ script's header. Nothing has a path baked in.
 | 09d | `09d_subset_merged_gtfs.sh` | qc_align | full gffcompare records for those IDs |
 | 09e | `09e_filter_out_lncRNAs.sh` | qc_align | lncRNA-depleted merged GTF — **needs gawk** |
 | 10 | `10_salmon_index_quant.sh` | qc_align | decoy-aware gentrome index, then quant |
-| 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase |
+| 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, all 8 libraries per time point; needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
 | 12 | `12_intarna_run.sh` | intarna | 4 lncRNA–miRNA duplex runs |
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
 | 13 | `13_circrna_circexplorer.sh` | circrna | CIRCexplorer2 + CLEAR |
@@ -279,10 +289,12 @@ suz-nrvm-hypertrophy2026/
 │   ├── CHANGES_FROM_ORIGINALS.md every change to the original scripts
 │   └── OPEN_ISSUES.md            what is unresolved
 ├── envs/                         5 conda environments (+ .lock.yml after setup)
-├── metadata/                     12 tables: sample sheets, manifests,
+├── metadata/                     14 tables: sample sheets, manifests,
 │                                 the figure map, the stage I/O contract,
-│                                 the reference lock, checksums
+│                                 the reference lock, checksums,
+│                                 manuscript checkpoints
 ├── data/frozen/                  2 inputs that cannot be regenerated
+├── data/external/                14 inputs supplied by S. Urquiza, byte-exact
 ├── references/                   populated by stage 00, not committed
 ├── scripts/
 │   ├── bash/                     stages 00-16 + 2 helpers
@@ -300,14 +312,16 @@ suz-nrvm-hypertrophy2026/
 | `reference_release.tsv` | the active Ensembl release — the one switch |
 | `reference_manifest.tsv` | reference file names, URLs, checksums |
 | `longRNA_samples.tsv`, `smallRNA_samples.tsv` | the two sample sheets |
+| `final_sample_inclusion.tsv` | S. Urquiza's inclusion table (2 Nov 2026), verbatim |
 | `fastq_manifest.tsv` | 48 FASTQ rows with paths, sizes, MD5s |
-| `external_inputs.tsv` | 29 inputs no stage can produce, with who has them |
+| `external_inputs.tsv` | 34 inputs no stage can produce, with who has them and their status |
 | `figure_script_map.tsv` | 41 panels → producing stage |
 | `supplementary_tables_map.tsv` | 19 workbook sheets → producing stage |
 | `stage_io.tsv` | the I/O contract `check_io_graph.R` enforces |
 | `software_tool_inventory.tsv` | every tool and version, with its evidence |
 | `curated_kegg_allowlist.tsv` | the curated pathway allowlist, read by R09 and R24 |
-| `frozen_inputs_checksums.tsv` | 104 files under `data/` and `archive/` |
+| `manuscript_checkpoints.tsv` | 61 rerun-vs-manuscript checks, read by R26 |
+| `frozen_inputs_checksums.tsv` | 127 files under `data/` and `archive/` |
 
 ### `archive/`
 
@@ -322,6 +336,7 @@ script went.
 | `circrna_addendum_v1_original/` | 6 | the 31 Jul 2026 circRNA addendum |
 | `starter_v1_original/` | 11 | the 7 Jul 2026 starter package |
 | `transcriptome_metadata_original/` | 3 | the three shell scripts of the metadata chain |
+| `resource_recovery_v1_original/` | 7 | the 2 Nov 2026 recovery package (non-data files): miRge command notes, the reconstructed 6 h template, inclusion and status tables, the TF/KEGG script, Supplementary Table 5. Its data files are in `data/external/` |
 
 ---
 
@@ -360,8 +375,10 @@ historical transcript counts and currently passes exactly.
 
 **Sample size is n = 3, not n = 4.** Replicate 3 is excluded from every final
 analysis — the mRNA/lncRNA DESeq2, the miRNA matrices and the circRNA volcanoes
-all use three per group. The sample sheets list 16 long-RNA libraries; 12 were
-analysed. Which physical library "rep3" was is not recorded anywhere.
+all use three per group. Excluded (S. Urquiza, 2 Nov 2026): long RNA SQ5_ln,
+SQ6_ln (6 h) and SQ3_ln, SQ4_ln (24 h); small RNA the same biological samples,
+SQ5_mi, SQ6_mi, SQ3_mi and SQ4_mi. Each sheet lists 16 libraries; 12 are
+analysed, selected by `include_final_analysis`.
 
 **gawk is required** by stage 09e. Under mawk the lncRNA filter silently passes
 every line through and produces an unfiltered GTF that looks correct. The stage

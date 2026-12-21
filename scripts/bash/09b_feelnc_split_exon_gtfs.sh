@@ -21,8 +21,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-FEELNC_OUTPUT="${FEELNC_OUTPUT:-results/09_feelnc_classify}"
-EXONS_DIR="${EXONS_DIR:-results/09b_exons}"
+FEELNC_OUTPUT="${FEELNC_OUTPUT:-${RESULTS_DIR:-results}/09_feelnc_classify}"
+EXONS_DIR="${EXONS_DIR:-${RESULTS_DIR:-results}/09b_exons}"
 PREFIX="${PREFIX:-CNE_6_24_HISAT2}"
 # Keep .noORF transcripts with the otherRNAs (they are not lncRNA calls).
 # Set to 0 to reproduce the historical split exactly, where 81 transcripts
@@ -34,8 +34,8 @@ usage() {
 Usage: 09b_feelnc_split_exon_gtfs.sh
 
 Environment variables:
-  FEELNC_OUTPUT            stage 09 output dir   (default results/09_feelnc_classify)
-  EXONS_DIR                output dir            (default results/09b_exons)
+  FEELNC_OUTPUT            stage 09 output dir   (default $RESULTS_DIR/09_feelnc_classify)
+  EXONS_DIR                output dir            (default $RESULTS_DIR/09b_exons)
   PREFIX                   dataset prefix        (default CNE_6_24_HISAT2)
   INCLUDE_NOORF_IN_OTHER   1 to fold .noORF transcripts into otherRNAs
                            (default 0, reproducing the historical split)

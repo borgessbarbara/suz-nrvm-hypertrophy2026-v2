@@ -5,8 +5,14 @@
 #   FEELnc_codpot.pl     -> .lncRNA.gtf / .mRNA.gtf / .noORF.gtf
 #   FEELnc_classifier.pl -> lncRNA_classes_<prefix>_1kb_100kb.txt
 #
-# Settings: -b transcript_biotype=protein_coding -b transcript_status=KNOWN
-#           --monoex=1 --mode=intergenic --window=1000 --maxwindow=100000
+# Settings: filter  -b transcript_biotype=protein_coding --monoex=1
+#                   (as recorded for the GRCr8 run, bash_scripts.txt:293)
+#           codpot  -b transcript_biotype=protein_coding -b transcript_status=KNOWN
+#                   --mode=intergenic
+#           classifier --window=1000 --maxwindow=100000
+# Ensembl GTFs carry no transcript_status attribute, and FEELnc filters only on
+# attributes a line has (lib/Parser.pm, parseAttributes), so the codpot
+# transcript_status filter has no effect; it is kept as recorded.
 #
 # Env: GTF_FILE, GENOME_FASTA, GFFCOMPARE_OUTPUT, FEELNC_OUTPUT, PREFIX,
 #      FEELNC_WINDOW, FEELNC_MAXWINDOW
@@ -20,13 +26,17 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
 
 source "$SCRIPT_DIR/_references.sh"
-GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-results/07_gffcompare}"
-FEELNC_OUTPUT="${FEELNC_OUTPUT:-results/09_feelnc_classify}"
+source "$SCRIPT_DIR/_samples.sh"
+GFFCOMPARE_OUTPUT="${GFFCOMPARE_OUTPUT:-${RESULTS_DIR:-results}/07_gffcompare}"
+FEELNC_OUTPUT="${FEELNC_OUTPUT:-${RESULTS_DIR:-results}/09_feelnc_classify}"
 FEELNC_WINDOW="${FEELNC_WINDOW:-1000}"
 FEELNC_MAXWINDOW="${FEELNC_MAXWINDOW:-100000}"
 # Dataset prefix. The historical analysis used CNE_6_24_HISAT2 (6 h + 24 h,
 # HISAT2). Only the HISAT2 branch is carried forward; see docs/OPEN_ISSUES.md.
 PREFIX="${PREFIX:-CNE_6_24_HISAT2}"
+
+MERGED_GTF="$GFFCOMPARE_OUTPUT/merged.annotated.gtf"
+require_files "$GTF_FILE" "$GENOME_FASTA" "$MERGED_GTF"
 
 mkdir -p "$FEELNC_OUTPUT"
 
@@ -38,14 +48,6 @@ echo "[INFO]   output        : $FEELNC_OUTPUT"
 echo "[INFO]   prefix        : $PREFIX"
 echo "[INFO]   window        : $FEELNC_WINDOW / $FEELNC_MAXWINDOW"
 
-MERGED_GTF="$GFFCOMPARE_OUTPUT/merged.annotated.gtf"
-for f in "$GTF_FILE" "$GENOME_FASTA" "$MERGED_GTF"; do
-  if [ ! -f "$f" ]; then
-    echo "[ERROR] required input not found: $f" >&2
-    exit 1
-  fi
-done
-
 # --- Step 1: filter ---------------------------------------------------------
 # FEELnc_filter emits exon lines only, with a minimal attribute set
 # (gene_id / transcript_id / exon_number). That is exactly the format of the
@@ -56,7 +58,6 @@ FEELnc_filter.pl \
   -i "$MERGED_GTF" \
   -a "$GTF_FILE" \
   -b transcript_biotype=protein_coding \
-  -b transcript_status=KNOWN \
   --monoex=1 \
   --outlog "$FEELNC_OUTPUT/feelnc_filter.log" \
   > "$CANDIDATES"

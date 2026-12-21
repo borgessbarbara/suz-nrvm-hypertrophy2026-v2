@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Stage 09c - extract unique transcript IDs from each exon GTF.
 #
-# Reads every *.gtf in --exons-dir and writes <basename>_IDs.txt beside it.
+# Reads the three stage 09b GTFs for PREFIX (<prefix>.annotated.gtf,
+# .annotated.lncRNA.gtf, .annotated.otherRNAs.gtf) and writes
+# <basename>_IDs.txt beside each. Other files in the folder are ignored.
 #
 # Usage:  bash scripts/bash/09c_extract_transcript_ids.sh [--exons-dir DIR] [--log-dir DIR]
+# Env:    EXONS_DIR, LOG_DIR, PREFIX
 #
 # Adapted from archive/transcriptome_metadata_original/extract_transcript_ids.sh
 #
@@ -13,17 +16,20 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-EXONS_DIR="${EXONS_DIR:-results/09b_exons}"
-LOG_DIR="${LOG_DIR:-results/logs}"
+EXONS_DIR="${EXONS_DIR:-${RESULTS_DIR:-results}/09b_exons}"
+LOG_DIR="${LOG_DIR:-${RESULTS_DIR:-results}/logs}"
+PREFIX="${PREFIX:-CNE_6_24_HISAT2}"
 
 usage() {
   cat <<'EOF'
 Usage: 09c_extract_transcript_ids.sh [--exons-dir DIR] [--log-dir DIR]
 
-Reads every *.gtf in --exons-dir and writes <basename>_IDs.txt beside it.
+Reads <PREFIX>.annotated{,.lncRNA,.otherRNAs}.gtf in --exons-dir and writes
+<basename>_IDs.txt beside each.
 
-  --exons-dir DIR   default results/09b_exons   (env EXONS_DIR)
-  --log-dir   DIR   default results/logs        (env LOG_DIR)
+  --exons-dir DIR   default $RESULTS_DIR/09b_exons   (env EXONS_DIR)
+  --log-dir   DIR   default $RESULTS_DIR/logs        (env LOG_DIR)
+  env PREFIX        default CNE_6_24_HISAT2
 EOF
 }
 
@@ -37,12 +43,13 @@ while [ $# -gt 0 ]; do
 done
 
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
+source "$SCRIPT_DIR/_samples.sh"
 
-if [ ! -d "$EXONS_DIR" ]; then
-  echo "[ERROR] exons directory not found: $EXONS_DIR" >&2
-  echo "[ERROR] run scripts/bash/09b_feelnc_split_exon_gtfs.sh first." >&2
-  exit 1
-fi
+gtfs=()
+for kind in annotated annotated.lncRNA annotated.otherRNAs; do
+  gtfs+=("$EXONS_DIR/${PREFIX}.${kind}.gtf")
+done
+require_files "${gtfs[@]}"
 
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/transcript_extraction_$(date +%Y%m%d_%H%M%S).log"
@@ -53,13 +60,6 @@ log "=== Transcript ID extraction (stage 09c) ==="
 log "Started at: $(date)"
 log "Exons dir : $EXONS_DIR"
 log ""
-
-shopt -s nullglob
-gtfs=("$EXONS_DIR"/*.gtf)
-if [ ${#gtfs[@]} -eq 0 ]; then
-  echo "[ERROR] no .gtf files in $EXONS_DIR" >&2
-  exit 1
-fi
 
 for gtf_file in "${gtfs[@]}"; do
   base="$(basename "${gtf_file%.gtf}")"

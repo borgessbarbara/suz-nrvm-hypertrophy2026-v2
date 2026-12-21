@@ -313,8 +313,7 @@ the default here. See [`OPEN_ISSUES.md`](OPEN_ISSUES.md) §3.4.
 **Changed:** gffcompare `-r <reference>`, as before. The tmap and refmap
 are moved to fixed names, `07_gffcompare/merged.tmap` and `merged.refmap`
 (gffcompare names them after the input and, depending on version, writes
-them beside it). R01 still looks for `CNE_6_24_HISAT2.tmap`; that is fixed
-with the lncRNA stages. Stages 06-08 now write under `${RESULTS_DIR}`. gffread
+them beside it). R01 reads `merged.tmap`. Stages 06-08 now write under `${RESULTS_DIR}`. gffread
 extracts all transcripts plus the novel intergenic subset
 (`class_code "u"`). Both match `:149`, `:182`, `:185`, `:188` and the Methods.
 
@@ -345,6 +344,17 @@ the final run were recorded, Module 2 was not. The stage uses the parameters
 that were identical across all four earlier recorded codpot runs —
 `--mode=intergenic -b transcript_biotype=protein_coding -b transcript_status=KNOWN`
 — plus `--monoex=1`, which the Methods confirm.
+
+**Changed — the filter step no longer passes `-b transcript_status=KNOWN`.**
+The recorded GRCr8 filter command (`:293`) uses only
+`-b transcript_biotype=protein_coding --monoex=1`; the extra flag had been
+added here without a source. It has no effect on Ensembl input: the GRCr8.115
+GTF carries no `transcript_status` attribute, and FEELnc rejects a line only
+when the attribute is present with another value (`lib/Parser.pm`,
+`parseAttributes`). The codpot flag is kept as recorded, with the same
+(non-)effect. Decision: B. Borges, 21 Dec 2026.
+
+Stages 09-09e now write under `${RESULTS_DIR}`.
 
 **Manuscript:** three modules and `--monoex=1` agree; the window does not.
 
@@ -389,14 +399,19 @@ omitted the chain entirely.
 a 12-arm `case` with no arm for `CNE_24_STAR.annotated`, only the misspelled
 `CNE24_STAR.annotated` that happened to match one odd filename. A
 correctly-named file fell through to `*)` and was skipped with a warning only.
-Stage 09d derives the dataset list from the sample sheet instead.
+Stages 09c-09e process only the files for `PREFIX` (default
+`CNE_6_24_HISAT2`), named exactly; other files in their folders are ignored
+and a missing one stops the stage.
 
 **Changed — one working directory.** The three originals carry two different
 server roots: `SUZ_sr_2025` in the first two, `sebauz_sr` in the third. That
 looked like a sign the chain had been run in pieces against different data, but
 it was not — the directory was renamed by accident partway through, and it is
-one data generation (B. Borges, 15 Oct 2026). All three stages now take one
-`--work-dir`, which is what the originals meant.
+one data generation (B. Borges, 15 Oct 2026). All three stages now default
+to folders under `${RESULTS_DIR}`.
+
+**Fixed — 09e output folder.** `--transcripts-dir` did not move the output,
+because the output folder had already been set from the default.
 
 **Changed — intermediates go under `results/`.** The `<id>_transcript_ids.txt`
 files and `transcript_extraction_*.log` were written beside their inputs. They
@@ -589,6 +604,14 @@ analysis.
 
 **Changed:** depends on bash 09b-09e, which previous versions of the repository
 did not contain at all.
+
+**Changed — fixed input paths, no search.** R01 reads
+`07_gffcompare/merged.tmap`, `09_feelnc_classify/lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt`
+and the two `09d_transcripts/` GTFs directly under `--in-dir`, and stops if one
+is missing. It used to search by name under `--in-dir`, then the whole working
+directory, taking the newest copy, so an old results folder could become an
+input. The output folder defaults to `<in-dir>/R01_transcriptome_metadata`
+instead of a fixed `results/`.
 
 **Noted, not changed:** every row of the shipped classifier output
 `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt` already has `isBest == 1`

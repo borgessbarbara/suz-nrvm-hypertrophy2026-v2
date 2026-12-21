@@ -14,24 +14,27 @@
 
 set -euo pipefail
 
-EXONS_DIR="${EXONS_DIR:-results/09b_exons}"
-MERGED_DIR="${MERGED_DIR:-results/07_gffcompare}"
-TRANSCRIPTS_DIR="${TRANSCRIPTS_DIR:-results/09d_transcripts}"
-LOG_DIR="${LOG_DIR:-results/logs}"
+EXONS_DIR="${EXONS_DIR:-${RESULTS_DIR:-results}/09b_exons}"
+MERGED_DIR="${MERGED_DIR:-${RESULTS_DIR:-results}/07_gffcompare}"
+TRANSCRIPTS_DIR="${TRANSCRIPTS_DIR:-${RESULTS_DIR:-results}/09d_transcripts}"
+LOG_DIR="${LOG_DIR:-${RESULTS_DIR:-results}/logs}"
 MERGED_GTF_NAME="${MERGED_GTF_NAME:-merged.annotated.gtf}"
+PREFIX="${PREFIX:-CNE_6_24_HISAT2}"
 
 usage() {
   cat <<'EOF'
 Usage: 09d_subset_merged_gtfs.sh [options]
 
-  --exons-dir DIR        stage 09c output     (default results/09b_exons)
-  --merged-dir DIR       gffcompare output    (default results/07_gffcompare)
+  --exons-dir DIR        stage 09c output     (default $RESULTS_DIR/09b_exons)
+  --merged-dir DIR       gffcompare output    (default $RESULTS_DIR/07_gffcompare)
   --merged-gtf NAME      merged GTF basename  (default merged.annotated.gtf)
-  --transcripts-dir DIR  output               (default results/09d_transcripts)
-  --log-dir DIR          default results/logs
+  --transcripts-dir DIR  output               (default $RESULTS_DIR/09d_transcripts)
+  --log-dir DIR          default $RESULTS_DIR/logs
+  env PREFIX             default CNE_6_24_HISAT2
 
-For each <base>_IDs.txt in --exons-dir, writes <base>_tx.gtf into
---transcripts-dir, containing the full records for those transcript IDs.
+For <base> = <PREFIX>.annotated{,.lncRNA,.otherRNAs}, reads <base>_IDs.txt
+from --exons-dir and writes <base>_tx.gtf into --transcripts-dir, containing
+the full records for those transcript IDs.
 EOF
 }
 
@@ -49,12 +52,14 @@ done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
+source "$SCRIPT_DIR/_samples.sh"
 
 MERGED_GTF="$MERGED_DIR/$MERGED_GTF_NAME"
-if [ ! -f "$MERGED_GTF" ]; then
-  echo "[ERROR] merged annotated GTF not found: $MERGED_GTF" >&2
-  exit 1
-fi
+id_files=()
+for kind in annotated annotated.lncRNA annotated.otherRNAs; do
+  id_files+=("$EXONS_DIR/${PREFIX}.${kind}_IDs.txt")
+done
+require_files "$MERGED_GTF" "${id_files[@]}"
 
 mkdir -p "$TRANSCRIPTS_DIR" "$LOG_DIR"
 LOG_FILE="$LOG_DIR/gtf_subset_$(date +%Y%m%d_%H%M%S).log"
@@ -65,13 +70,6 @@ log "Started at : $(date)"
 log "Merged GTF : $MERGED_GTF"
 log "Output dir : $TRANSCRIPTS_DIR"
 log ""
-
-shopt -s nullglob
-id_files=("$EXONS_DIR"/*_IDs.txt)
-if [ ${#id_files[@]} -eq 0 ]; then
-  echo "[ERROR] no *_IDs.txt in $EXONS_DIR — run stage 09c first." >&2
-  exit 1
-fi
 
 for id_file in "${id_files[@]}"; do
   base="$(basename "$id_file" _IDs.txt)"

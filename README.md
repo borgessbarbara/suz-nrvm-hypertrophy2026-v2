@@ -349,7 +349,8 @@ script went.
 **Inputs resolve by basename, not by path.** `find_input()` in
 `scripts/R/lib/io.R` searches `--in-dir` recursively, then the working
 directory. Pass a full path and it goes through unchanged. Browser-download
-duplicates (`name(1).csv`) are rejected outright.
+duplicates (`name(1).csv`) are rejected outright. Exception: R01 reads fixed
+paths under `--in-dir` and searches nothing.
 
 **Each stage owns its output directory.** `results/R<NN>_<stage>/`. No stage
 writes into another's. Every output directory gets a

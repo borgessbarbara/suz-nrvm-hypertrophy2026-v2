@@ -15,6 +15,14 @@
 # scripts/R/lib/ensembl.R, driven by metadata/reference_release.tsv.
 #
 # Usage:   Rscript scripts/R/01_transcriptome_metadata_annotation.R [--in-dir DIR] [--out-dir DIR]
+#
+# Inputs are read from fixed paths under --in-dir (the pipeline results
+# folder); nothing is searched for, and a missing file stops the stage:
+#   07_gffcompare/merged.tmap
+#   09_feelnc_classify/lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt
+#   09d_transcripts/CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf
+#   09d_transcripts/filtered_merged_CNE_6_24_HISAT2.annotated.gtf
+# --tmap, --feelnc-classes, --lncrna-gtf and --other-rna-gtf override them.
 #          Rscript scripts/R/01_transcriptome_metadata_annotation.R --dry-run-biomart
 #          Rscript scripts/R/01_transcriptome_metadata_annotation.R --help
 #
@@ -52,9 +60,9 @@ option_list <- list(
   make_option("--other-rna-gtf", type = "character", default = NULL,
               help = "filtered_merged_<id>.annotated.gtf [stage 09e]"),
   make_option("--in-dir", type = "character", default = "results",
-              help = "root to search for inputs not given explicitly [default %default]"),
-  make_option("--out-dir", type = "character", default = "results/R01_transcriptome_metadata",
-              help = "output directory [default %default]"),
+              help = "pipeline results folder holding the stage 07/09/09d outputs [default %default]"),
+  make_option("--out-dir", type = "character", default = NULL,
+              help = "output directory [default <in-dir>/R01_transcriptome_metadata]"),
   make_option("--prefix", type = "character", default = "hisat2_6_24",
               help = "output filename prefix [default %default]"),
   make_option("--biomart-host", type = "character", default = NULL,
@@ -80,20 +88,32 @@ if (isTRUE(opt$`dry-run-biomart`)) {
   quit(status = 0)
 }
 
-out_dir <- ensure_out_dir(opt$`out-dir`)
+out_dir <- ensure_out_dir(opt$`out-dir` %||%
+                          file.path(opt$`in-dir`, "R01_transcriptome_metadata"))
 gtf_out_dir <- ensure_out_dir(file.path(out_dir, "gtf_outputs"))
 prefix <- opt$prefix
 
+# Fixed paths under --in-dir, no search: an old copy elsewhere can never be
+# picked up. Stops if the file is missing.
+in_file <- function(stage_dir, f) {
+  p <- file.path(opt$`in-dir`, stage_dir, f)
+  if (!file.exists(p)) stop("input not found: ", p, call. = FALSE)
+  normalizePath(p, winslash = "/")
+}
+must_exist <- function(p) {
+  if (!file.exists(p)) stop("input not found: ", p, call. = FALSE)
+  normalizePath(p, winslash = "/")
+}
+
 inputs <- list(
-  tmap          = opt$tmap          %||% find_input(sprintf("CNE_6_24_HISAT2.tmap"),
-                                                    in_dir = opt$`in-dir`, what = "gffcompare .tmap"),
-  feelnc        = opt$`feelnc-classes` %||% find_input(
-                     sprintf("lncRNA_classes_%s_1kb_100kb.txt", "CNE_6_24_HISAT2"),
-                     in_dir = opt$`in-dir`, what = "FEELnc classes"),
-  lncrna_gtf    = opt$`lncrna-gtf`  %||% find_input("CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf",
-                                                    in_dir = opt$`in-dir`, what = "lncRNA tx GTF"),
-  other_rna_gtf = opt$`other-rna-gtf` %||% find_input("filtered_merged_CNE_6_24_HISAT2.annotated.gtf",
-                                                    in_dir = opt$`in-dir`, what = "lncRNA-depleted merged GTF")
+  tmap          = if (!is.null(opt$tmap)) must_exist(opt$tmap) else
+                    in_file("07_gffcompare", "merged.tmap"),
+  feelnc        = if (!is.null(opt$`feelnc-classes`)) must_exist(opt$`feelnc-classes`) else
+                    in_file("09_feelnc_classify", "lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt"),
+  lncrna_gtf    = if (!is.null(opt$`lncrna-gtf`)) must_exist(opt$`lncrna-gtf`) else
+                    in_file("09d_transcripts", "CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf"),
+  other_rna_gtf = if (!is.null(opt$`other-rna-gtf`)) must_exist(opt$`other-rna-gtf`) else
+                    in_file("09d_transcripts", "filtered_merged_CNE_6_24_HISAT2.annotated.gtf")
 )
 write_input_manifest(inputs, out_dir)
 

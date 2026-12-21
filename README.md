@@ -87,8 +87,9 @@ bash scripts/commands/create_envs.sh            # all five, then verify and lock
 bash scripts/commands/create_envs.sh --dry-run  # solve only, change nothing
 ```
 
-That creates `env_qc_align`, `env_mirge`, `env_intarna`, `env_circrna` and
-`env_r`, sets the strict channel priority bioconda requires, checks that every
+That creates `env_qc_align`, `env_feelnc`, `env_mirge`, `env_intarna`,
+`env_circrna` and `env_r`, sets the strict channel priority bioconda requires
+(`env_feelnc` is the exception: FEELnc 0.2 only solves with flexible priority), checks that every
 binary the stages call is on `PATH` inside each environment, and writes
 `envs/*.lock.yml`. Or create one at a time:
 
@@ -109,9 +110,13 @@ header of `envs/environment_circrna.yml`.
 
 ### Or use Docker
 
-The `Dockerfile` builds one image carrying all five environments, with CLEAR
-already installed. It runs the repository's own checks during the build, so a
-broken image fails rather than ships.
+The `Dockerfile` builds one image on `rocker/r-ver:4.6.2`. R and the
+analysis packages come from rocker, installed by `envs/install_r_packages.R`
+(CRAN from a dated Posit Package Manager snapshot, Bioconductor 3.24). The command-line tools come from conda, copied from
+the official `condaforge/miniforge3` image: `env_qc_align`, `env_feelnc`,
+`env_mirge`, `env_intarna` and `env_circrna`, with CLEAR already installed. `env_r` is not
+built; the R stages use the image's R. The build runs the repository's own
+checks and every R stage's `--help`, so a broken image fails rather than ships.
 
 ```bash
 docker build --platform linux/amd64 -t suz-nrvm:latest .
@@ -119,7 +124,10 @@ docker build --platform linux/amd64 -t suz-nrvm:latest .
 
 `--platform linux/amd64` matters: bioconda publishes linux-64 only, so an
 Apple-silicon Mac has to emulate. Expect a long first build and several GB —
-`--build-arg ENVS="qc_align r"` builds a subset.
+`--build-arg ENVS="qc_align"` builds a subset of the conda environments.
+`--build-arg CRAN_DATE=YYYY-MM-DD` and `--build-arg BIOC_VERSION=3.xx` change
+the R pins; the image records what resolved in `envs/R_packages.lock.tsv` and
+`envs/*.lock.yml`.
 
 ```bash
 docker run --rm -it --platform linux/amd64 \
@@ -164,8 +172,9 @@ Whole pipeline:
 
 Just the R analysis, or a slice of it:
 
-The bash stages activate their own environment. The R stages do not, so
-activate `env_r` first:
+The bash stages activate their own environment. The R stages do not, so on a
+conda host activate `env_r` first (in the Docker image, skip this line; R is
+already on `PATH`):
 
 ```bash
 conda activate env_r
@@ -288,7 +297,7 @@ notes. In summary:
 suz-nrvm-hypertrophy2026/
 ├── README.md                     this file
 ├── suz_pipeline.bash             orchestrator
-├── Dockerfile                    one image, all five environments
+├── Dockerfile                    one image: rocker R + five conda tool environments
 ├── docs/
 │   ├── CHANGES_FROM_ORIGINALS.md every change to the original scripts
 │   └── OPEN_ISSUES.md            what is unresolved

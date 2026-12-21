@@ -1,5 +1,9 @@
 # R environment for the 27 analysis stages under scripts/R/.
 #
+# This is the conda route, for hosts without Docker. The Docker image does not
+# build it: it uses rocker's R and installs the same packages with
+# envs/install_r_packages.R. Keep the two package lists in step.
+#
 # Versions are UNPINNED so the solver takes the current release. conda-forge
 # currently has r-base 4.6.1, which matches the R this repository was developed
 # against. Capture what resolved with:

@@ -1,0 +1,18 @@
+# FEELnc, alone. Covers bash stage 09.
+#
+# feelnc 0.2, the only bioconda release, is built against perl 5.26 and old
+# perl modules (perl-bio-featureio, perl-uri). Under the strict channel priority
+# the other environments need, it does not solve at all; with flexible priority
+# it solves on its own (perl 5.26.2, bioperl 1.7.2, r-base 4.0.3 for the
+# codpot random forest). It therefore lives in its own environment and is
+# created with --channel-priority flexible (create_envs.sh and the Dockerfile
+# do this).
+#
+# Capture what resolved with:
+#     conda env export --no-builds -n env_feelnc > envs/environment_feelnc.lock.yml
+name: env_feelnc
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - bioconda::feelnc=0.2

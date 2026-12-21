@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Create the pipeline's conda environments, then verify and lock them.
 #
-# Creates env_qc_align, env_mirge, env_intarna, env_circrna and env_r from
+# Creates env_qc_align, env_feelnc, env_mirge, env_intarna, env_circrna and
+# env_r from
 # envs/*.yml, checks that the binaries each stage calls are actually on PATH
 # inside the environment, and writes envs/*.lock.yml recording what resolved.
 #
@@ -11,7 +12,7 @@
 #
 # Usage:  bash scripts/commands/create_envs.sh [options]
 #
-#   --only NAME[,NAME]  create only these (qc_align mirge intarna circrna r)
+#   --only NAME[,NAME]  create only these (qc_align feelnc mirge intarna circrna r)
 #   --solver SOLVER     conda solver: libmamba (default) or classic
 #   --dry-run           solve without installing, then stop
 #   --verify-only       create nothing; just check the environments that exist
@@ -80,7 +81,8 @@ fi
 # name -> the binaries that must be callable after activation
 binaries_for() {
   case "$1" in
-    qc_align) echo "fastqc fastp multiqc hisat2 hisat2-build samtools stringtie gffcompare gffread FEELnc_filter.pl FEELnc_codpot.pl FEELnc_classifier.pl salmon gawk pigz" ;;
+    qc_align) echo "fastqc fastp multiqc hisat2 hisat2-build samtools stringtie gffcompare gffread salmon gawk pigz" ;;
+    feelnc)   echo "FEELnc_filter.pl FEELnc_codpot.pl FEELnc_classifier.pl" ;;
     mirge)    echo "miRge3.0 bowtie samtools Rscript" ;;
     intarna)  echo "IntaRNA" ;;
     circrna)  echo "hisat2 STAR bwa samtools fastp CIRCexplorer2 CIRIquant stringtie bedtools perl gawk" ;;
@@ -88,7 +90,7 @@ binaries_for() {
   esac
 }
 
-ALL="qc_align mirge intarna circrna r"
+ALL="qc_align feelnc mirge intarna circrna r"
 TARGETS="$ALL"
 if [ -n "$ONLY" ]; then TARGETS="$(echo "$ONLY" | tr ',' ' ')"; fi
 
@@ -140,14 +142,23 @@ for short in $TARGETS; do
     fi
   fi
 
+  # env_feelnc only solves with flexible channel priority (see its yml).
+  PRIO=()
+  if [ "$short" = "feelnc" ]; then
+    if [ "$CREATE" = "mamba" ]; then PRIO=(--channel-priority flexible)
+    else export CONDA_CHANNEL_PRIORITY=flexible; fi
+  else
+    unset CONDA_CHANNEL_PRIORITY
+  fi
+
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo "[dry-run] $CREATE env create -f $yml --solver=$SOLVER --dry-run"
-    $CREATE env create -f "$yml" --solver="$SOLVER" --dry-run || {
+    echo "[dry-run] $CREATE env create -f $yml --solver=$SOLVER ${PRIO[*]-} --dry-run"
+    $CREATE env create -f "$yml" --solver="$SOLVER" ${PRIO[@]+"${PRIO[@]}"} --dry-run || {
       echo "[FAIL] $env_name does not solve" >&2; status=1; }
     continue
   fi
 
-  if $CREATE env create -f "$yml" --solver="$SOLVER"; then
+  if $CREATE env create -f "$yml" --solver="$SOLVER" ${PRIO[@]+"${PRIO[@]}"}; then
     echo "[ok] created $env_name"
     MADE+=("$short")
   else
@@ -166,8 +177,12 @@ for short in ${MADE[@]+"${MADE[@]}"}; do
   env_name="env_$short"
   echo ""
   echo "-- verifying $env_name"
+  # nounset off around activation: some activation scripts read unset
+  # variables (see scripts/bash/_activate_env.sh).
+  set +u
   conda activate "$env_name" 2>/dev/null || {
-    echo "  [FAIL] cannot activate $env_name" >&2; status=1; continue; }
+    set -u; echo "  [FAIL] cannot activate $env_name" >&2; status=1; continue; }
+  set -u
 
   missing=0
   for b in $(binaries_for "$short"); do
@@ -196,7 +211,7 @@ for short in ${MADE[@]+"${MADE[@]}"}; do
       echo "  [lock] $(basename "$lock")"
   fi
 
-  conda deactivate
+  set +u; conda deactivate; set -u
 done
 
 # ---------------------------------------------------------------------------

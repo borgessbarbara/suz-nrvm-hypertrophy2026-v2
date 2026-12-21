@@ -23,7 +23,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-source "$SCRIPT_DIR/_activate_env.sh" env_qc_align
+source "$SCRIPT_DIR/_activate_env.sh" env_feelnc
 
 source "$SCRIPT_DIR/_references.sh"
 source "$SCRIPT_DIR/_samples.sh"

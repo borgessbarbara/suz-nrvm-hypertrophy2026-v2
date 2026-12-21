@@ -620,7 +620,6 @@ the manuscript values recorded in `metadata/manuscript_checkpoints.tsv`.
 | §7.1, §7.3, §12.1 | The three accepted analysis changes take effect; the affected figures and counts must be re-read, not carried over |
 | §8.1 | The replicate renumbering changes which libraries R04/R04b keep. Any circRNA output made before 19 Oct 2026 used the wrong four and must be regenerated |
 | §15.2 | `envs/*.lock.yml` are written by `create_envs.sh`, fixing the tool versions for the Methods |
-| §15.8 | The Docker image gets its first real build |
 
 ---
 
@@ -635,8 +634,8 @@ the manuscript values recorded in `metadata/manuscript_checkpoints.tsv`.
 | 15.5 | 16 small-RNA rows in `metadata/fastq_manifest.tsv` are `TO_FILL` (§5.2) |
 | 15.6 | **CLEAR has no conda package** and installs from source into `env_circrna` (`git clone` + `python ./setup.py install`). Nothing pins or checksums it, so the version used is whatever `master` is on the day it is installed. Record the commit hash |
 | 15.7 | **The environments have never been solved.** `clear` was listed as a bioconda dependency and does not exist there, and `mirge3=3.0` pinned a version that does not exist — both would have failed `conda env create`. Fixed, but no solve has been run, so more may surface. `bash scripts/commands/create_envs.sh --dry-run` solves without installing |
-| 15.8 | **The image has never been built.** `Dockerfile` is statically validated only — every `COPY` source and every script it invokes exists, and all 8 `RUN` blocks parse as shell — but there is no Docker daemon on the machine it was written on. The first `docker build` is the real test |
-| 15.9 | `Dockerfile` uses `condaforge/miniforge3:latest` and CLEAR's `master`, so neither the base image nor CLEAR is pinned. After the first good build, pin both: `docker buildx imagetools inspect` gives the base digest for `--build-arg BASE_IMAGE`, and the image records CLEAR's at `/opt/CLEAR/INSTALLED_COMMIT` for `--build-arg CLEAR_REF` |
+| 15.8 | **CLOSED 21 Dec 2026: the image builds.** First full build of the rocker-based `Dockerfile` (`linux/amd64`, 11.4 GB): R 4.6.2, Bioconductor 3.24, five conda environments, CLEAR, and every check in the build passes. The build found and fixed four problems: unsolvable environment files (Python RC pin; FEELnc; circrna perl/BioPerl/coreutils), missing setuptools for CLEAR, missing libuv/Tcl-Tk for R packages, and `set -u` aborting `conda activate`. See `CHANGES_FROM_ORIGINALS.md`, The container |
+| 15.9 | Base images are now pinned by tag (`rocker/r-ver:4.6.2`, `condaforge/miniforge3:26.9.4-2`), CRAN by date (`CRAN_DATE=2026-12-18`) and Bioconductor by release (3.24). CLEAR still follows `master`; the first build installed commit `64bc22d52d99466a044848992fd0d775a983d60c`. To freeze it, pass `--build-arg CLEAR_REF=64bc22d52d99466a044848992fd0d775a983d60c` or make it the default |
 | 15.10 | R08 finds the FEELnc table only under its historical name (`lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt`) and only directly in `--in-dir` (`08_feelnc_panels.R:45-53`). Stage 09 writes `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt`, so on a fresh run R08 stops. R14 now accepts both names. Not changed in R08 |
 | 15.11 | `metadata/external_inputs.tsv` rows `rn8.yml` (NOT SUPPLIED) and `rat_primary_assembly_orderr8.fa` (VERIFY) are stale: stage 12b writes the CIRIquant config, and §3.1/3.3 moved the circRNA branch to the stage 00 assembly. Not changed |
 | 15.12 | R26 calls `is_valid_gene_label()`, which is defined neither in R26 nor in the original `MASTER_results_report_builder_v3_8_1.R`. R26 stops at `report_cross_layer()`. The checkpoint table is written before that point, so it is unaffected. Not changed |

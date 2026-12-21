@@ -26,12 +26,19 @@ else
   exit 1
 fi
 
-# Activate the requested environment
+# Activate the requested environment. Some packages' activation scripts read
+# variables that are not set (the conda compiler packages in env_feelnc read
+# ADDR2LINE and others), which aborts a caller running under `set -u`. Switch
+# nounset off for the activation only, then restore the caller's setting.
+case $- in *u*) _suz_had_nounset=1 ;; *) _suz_had_nounset=0 ;; esac
+set +u
 conda activate "$ENV_NAME" 2>/dev/null || {
   echo "Error: Failed to activate conda environment '$ENV_NAME'" >&2
   echo "       Make sure the environment exists. Create it with:" >&2
   echo "       conda env create -f envs/environment_${ENV_NAME#env_}.yml" >&2
   exit 1
 }
+[ "$_suz_had_nounset" = 1 ] && set -u
+unset _suz_had_nounset
 
 echo "[INFO] Activated conda environment: $ENV_NAME" >&2

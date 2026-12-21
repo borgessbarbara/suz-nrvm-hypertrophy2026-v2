@@ -1,5 +1,6 @@
 # QC, trimming, alignment, assembly, annotation, quantification.
-# Covers bash stages 01-10 and the transcript-metadata chain 09b-09e.
+# Covers bash stages 01-08, 09b-09e and 10. FEELnc (stage 09) is in
+# env_feelnc: it needs perl 5.26 and cannot share an environment with these.
 #
 # Versions are deliberately UNPINNED so the solver takes the current release.
 # The trailing comment on each line is the version the manuscript Methods
@@ -17,7 +18,7 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  - conda-forge::python=3.15.0rc3
+  - conda-forge::python
   - bioconda::fastqc=0.13.0
   - bioconda::fastp=1.4.0
   - bioconda::multiqc=1.35
@@ -26,7 +27,6 @@ dependencies:
   - bioconda::stringtie=3.0.3
   - bioconda::gffcompare=0.12.10
   - bioconda::gffread=0.12.9
-  - bioconda::feelnc=0.2
   - bioconda::salmon=2.8.0
   - conda-forge::gawk=5.4.1
   - conda-forge::grep=3.12

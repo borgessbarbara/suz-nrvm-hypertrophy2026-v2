@@ -1,23 +1,33 @@
 # syntax=docker/dockerfile:1
 # =============================================================================
-# One image carrying all five pipeline environments.
+# One image for the whole pipeline: R from rocker, the command-line tools from
+# conda.
 #
-# The base is miniforge3, not miniconda or micromamba, for two reasons:
-#   * it provides the `conda` binary, which scripts/bash/_activate_env.sh calls
-#     directly (`conda info --base`, then `conda activate`). micromamba does
-#     not, and every bash stage would fail to activate.
-#   * it defaults to conda-forge and ships no `defaults` channel, matching the
-#     channel set in envs/*.yml.
+#   R and its packages   rocker/r-ver (Ubuntu), packages installed by
+#                        envs/install_r_packages.R. CRAN binaries come from a
+#                        dated Posit Public Package Manager snapshot
+#                        (CRAN_DATE), Bioconductor pinned to BIOC_VERSION
+#                        (3.24). The R stages run on this R directly.
+#   Tools                conda (copied from the official condaforge/miniforge3
+#                        image), with the five environments in envs/*.yml:
+#                        env_qc_align, env_feelnc, env_mirge, env_intarna,
+#                        env_circrna.
+#                        The bash stages activate them through
+#                        scripts/bash/_activate_env.sh, which needs the `conda`
+#                        binary. Most of these tools exist only on bioconda.
+#
+# env_r (envs/environment_r.yml) is not built here: it is the conda route to
+# the same R packages for hosts without Docker.
 #
 # Build (always target linux/amd64 - bioconda publishes linux-64, so an ARM
 # host such as an Apple-silicon Mac must emulate):
 #
 #     docker build --platform linux/amd64 -t suz-nrvm:latest .
 #
-# This installs five conda environments including R and Bioconductor. Expect a
-# long first build and an image of several GB. To build a subset:
+# Expect a long first build (Bioconductor packages compile from source) and an
+# image of several GB. To build a subset of the conda environments:
 #
-#     docker build --platform linux/amd64 --build-arg ENVS="qc_align r" \
+#     docker build --platform linux/amd64 --build-arg ENVS="qc_align" \
 #                  -t suz-nrvm:qc .
 #
 # Run, mounting your data and writing results back to the host as yourself:
@@ -31,9 +41,9 @@
 #
 # Then inside the container, exactly as on a host:
 #
-#     bash scripts/commands/create_envs.sh --verify-only
-#     FASTQ_DIR=/data/fastq bash scripts/bash/01_qc_raw.sh
-#     conda activate env_r && bash scripts/bash/_run_r_analysis.sh
+#     bash scripts/commands/create_envs.sh --verify-only --only qc_align,feelnc,mirge,intarna,circrna
+#     ./suz_pipeline.bash --fastq-dir /data/fastq ...
+#     bash scripts/bash/_run_r_analysis.sh --results results
 #
 # NOT IN THIS IMAGE. CIRI2 (CIRI2.pl) and CIRI-AS (CIRI_AS_v1.2.pl) are
 # standalone Perl scripts that are not redistributable through conda; mount them
@@ -42,12 +52,16 @@
 # - see docs/OPEN_ISSUES.md section 7.4.
 # =============================================================================
 
-ARG BASE_IMAGE=condaforge/miniforge3:latest
-FROM ${BASE_IMAGE}
+ARG R_IMAGE=rocker/r-ver:4.6.2
+ARG CONDA_IMAGE=condaforge/miniforge3:26.9.4-2
+
+FROM ${CONDA_IMAGE} AS conda
+
+FROM ${R_IMAGE}
 
 LABEL org.opencontainers.image.title="suz-nrvm-hypertrophy2026" \
       org.opencontainers.image.description="Reproducibility pipeline for the NE-NRVM manuscript: mRNA, lncRNA, miRNA and circRNA integration in neonatal rat ventricular myocytes" \
-      org.opencontainers.image.source="https://github.com/integrativebioinformatics/suz-nrvm-hypertrophy2026" \
+      org.opencontainers.image.source="https://github.com/borgessbarbara/suz-nrvm-hypertrophy2026-v2" \
       org.opencontainers.image.licenses="NOASSERTION"
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -56,17 +70,50 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8
 
-# git is needed to install CLEAR from source; procps and the rest are what the
-# stages and their tools expect to find on a normal Linux box.
+# System libraries: the -dev packages let Bioconductor packages compile from
+# source and also pull in the runtime libraries the CRAN binaries link to
+# (curl/ssl/xml2 for biomaRt and rtracklayer; bz2/lzma/zlib for Rhtslib;
+# cairo/Xt/fonts for Cairo and the figure devices; glpk for igraph, which
+# clusterProfiler needs; libuv for the fs package, which treeio and GOSemSim
+# load; Tcl/Tk 8.6 for R's tcltk, which Mfuzz loads through widgetTools). git
+# builds CLEAR; the rest is what the stages expect on a normal Linux box.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        git \
-        procps \
-        less \
-        unzip \
-        bzip2 \
-        xz-utils \
+        ca-certificates git procps less unzip bzip2 xz-utils curl wget \
+        pkg-config \
+        libcurl4-openssl-dev libssl-dev libxml2-dev \
+        zlib1g-dev libbz2-dev liblzma-dev libdeflate-dev \
+        libpng-dev libjpeg-dev libtiff-dev \
+        libcairo2-dev libxt-dev libfontconfig1-dev libfreetype-dev \
+        libharfbuzz-dev libfribidi-dev \
+        libglpk-dev libuv1-dev libtcl8.6 libtk8.6 \
     && rm -rf /var/lib/apt/lists/*
+
+# --- R packages --------------------------------------------------------------
+# Pin CRAN to a dated snapshot so a rebuild resolves the same versions; the
+# rocker tag of the current R release points at "latest". The line is appended
+# to Rprofile.site, so it overrides rocker's own repos setting. Bioconductor is
+# pinned to the release for R 4.6 that resolved on that date.
+ARG CRAN_DATE=2026-12-18
+ARG BIOC_VERSION=3.24
+ENV BIOC_VERSION=${BIOC_VERSION}
+RUN echo "options(repos = c(CRAN = 'https://p3m.dev/cran/__linux__/resolute/${CRAN_DATE}'))" \
+        >> "$(R RHOME)/etc/Rprofile.site"
+
+# One step per layer, so a failure in a later step does not redo the earlier
+# ones. The package lists live in envs/install_r_packages.R.
+WORKDIR /opt/suz
+COPY envs/install_r_packages.R /opt/suz/envs/install_r_packages.R
+RUN Rscript envs/install_r_packages.R biocmanager
+RUN Rscript envs/install_r_packages.R cran && rm -rf /tmp/Rtmp* /tmp/downloaded_packages
+RUN Rscript envs/install_r_packages.R bioc && rm -rf /tmp/Rtmp* /tmp/downloaded_packages
+RUN R_LOCK_FILE=/opt/suz/envs/R_packages.lock.tsv Rscript envs/install_r_packages.R check
+
+# --- conda -------------------------------------------------------------------
+# Copied from the official miniforge image rather than installed by script.
+# conda goes at the END of PATH so the image's R stays first; the bash stages
+# put each environment in front when they activate it.
+COPY --from=conda /opt/conda /opt/conda
+ENV PATH="${PATH}:/opt/conda/bin"
 
 # Make `conda activate` work in non-interactive shells. BASH_ENV covers
 # `bash -c` and anything the stages invoke; bash.bashrc covers `docker run -it`.
@@ -77,17 +124,16 @@ RUN echo ". /opt/conda/etc/profile.d/conda.sh" >> /etc/bash.bashrc
 RUN conda config --system --set channel_priority strict \
     && conda config --system --set always_yes true
 
-WORKDIR /opt/suz
-
-# --- environments ------------------------------------------------------------
 # Copied and built before the rest of the repository, so editing a stage script
 # does not invalidate the (very expensive) environment layers.
-COPY envs/ /opt/suz/envs/
+COPY envs/*.yml /opt/suz/envs/
 
-ARG ENVS="qc_align mirge intarna circrna r"
+# env_feelnc only solves with flexible channel priority (envs/environment_feelnc.yml).
+ARG ENVS="qc_align feelnc mirge intarna circrna"
 RUN for e in ${ENVS}; do \
         echo "=== creating env_${e} ===" && \
-        mamba env create -f "envs/environment_${e}.yml" || exit 1; \
+        prio=() && { [ "$e" = feelnc ] && prio=(--channel-priority flexible) || true; } && \
+        mamba env create -f "envs/environment_${e}.yml" "${prio[@]}" || exit 1; \
     done \
     && mamba clean -afy \
     && find /opt/conda -follow -type f -name '*.a'    -delete \
@@ -119,18 +165,19 @@ ENV CLEAR_SRC=/opt/CLEAR
 COPY . /opt/suz
 
 # Fail the build rather than ship a broken image: the repository's own checks,
-# plus a binary-presence check inside every environment that was built.
-RUN . /opt/conda/etc/profile.d/conda.sh \
-    && for f in scripts/bash/*.sh scripts/checks/*.sh scripts/commands/*.sh suz_pipeline.bash; do \
+# a binary-presence check inside every conda environment that was built, and
+# every R stage's --help (which loads its packages).
+RUN for f in scripts/bash/*.sh scripts/checks/*.sh scripts/commands/*.sh suz_pipeline.bash; do \
            bash -n "$f" || exit 1; \
        done \
     && bash scripts/checks/check_biomart_pinning.sh \
     && bash scripts/checks/check_hardcoded_paths.sh \
     && bash scripts/commands/create_envs.sh --verify-only \
          --only "$(echo ${ENVS} | tr ' ' ',')" \
-    && if echo " ${ENVS} " | grep -q ' r '; then \
-           conda activate env_r && Rscript scripts/checks/check_io_graph.R; \
-       fi
+    && Rscript scripts/checks/check_io_graph.R \
+    && for f in scripts/R/[0-9]*.R; do \
+           Rscript "$f" --help > /dev/null || { echo "FAIL $f --help"; exit 1; }; \
+       done
 
 # Record what actually resolved, so the image carries its own version manifest.
 RUN . /opt/conda/etc/profile.d/conda.sh \
@@ -138,7 +185,7 @@ RUN . /opt/conda/etc/profile.d/conda.sh \
            conda env export --no-builds -n "env_${e}" \
              > "/opt/suz/envs/environment_${e}.lock.yml"; \
        done \
-    && echo "lock files written to /opt/suz/envs/"
+    && echo "lock files written to /opt/suz/envs/ (conda *.lock.yml, R_packages.lock.tsv)"
 
 # results/ is the only path the pipeline writes to by default. Pre-create it
 # world-writable so `docker run --user $(id -u)` works without a bind mount.

@@ -169,15 +169,43 @@ reason for pinning `gawk` is that stage 09e needs GNU awk's three-argument
 
 The README has always said the pipeline is Linux-first and that Windows should
 go through WSL2 or Docker, but no `Dockerfile` existed. There is one now: a
-single image carrying all five environments, with CLEAR built in.
+single image with R from rocker and five conda tool environments, with CLEAR
+built in.
 
-Three choices in it are load-bearing:
+**Changed 21 Dec 2026 (B. Borges): the base is `rocker/r-ver:4.6.2`.** The
+first version was built on `condaforge/miniforge3` with all five conda
+environments, R included. R and its packages now come from rocker, installed
+by `envs/install_r_packages.R` (the same list as `envs/environment_r.yml`):
+CRAN binaries from a dated Posit Package Manager snapshot (`CRAN_DATE`),
+Bioconductor pinned to 3.24 (`BIOC_VERSION`). The installer runs in four
+steps, one layer each (BiocManager, CRAN, Bioconductor, check), stops on any
+package that fails to load, and writes `envs/R_packages.lock.tsv`. `env_r` is no longer built in the image.
 
-- **The base is `condaforge/miniforge3`, not micromamba.**
+Four choices in it are load-bearing:
+
+- **conda is still needed**, for the tools: FEELnc, miRge3, CIRIquant,
+  IntaRNA, gffcompare and most others exist only on bioconda, and
   `scripts/bash/_activate_env.sh` calls `conda info --base` and then
-  `conda activate` directly. micromamba provides neither, so every bash stage
-  would fail to activate. miniforge3 also defaults to conda-forge and ships no
-  `defaults` channel, which matches `envs/*.yml`.
+  `conda activate` directly (micromamba provides neither). `/opt/conda` is
+  copied from the official `condaforge/miniforge3:26.9.4-2` image, which
+  defaults to conda-forge and ships no `defaults` channel, matching
+  `envs/*.yml`. It sits at the **end** of `PATH`, so the image's R stays first;
+  each bash stage puts its environment in front when it activates it.
+- **The environment files had never been solved.** The first build found three
+  problems, fixed 21 Dec 2026 (B. Borges): `python=3.15.0rc3`, a release
+  candidate only available from conda-forge's `python_rc` label, is now
+  unpinned in qc_align, mirge and circrna; FEELnc moved to `env_feelnc` (see
+  stage 09); in circrna, the `perl=5.44.0` pin is removed, and so are
+  `perl-bioperl` and `coreutils`: BioPerl's `perl-bio-samtools` needs zlib
+  below 1.3, which conflicts with `samtools=1.24`, and nothing in the
+  repository uses BioPerl (the `ciri2` and `ciri-as` packages bring their own
+  dependencies); coreutils comes with the OS. `setuptools` is added to
+  circrna: CLEAR's `setup.py` needs it and current Python no longer ships it.
+- **`set -u` is switched off during `conda activate`.** The compiler packages
+  in `env_feelnc` ship activation scripts that read unset variables
+  (`ADDR2LINE`), which aborted any caller running under `set -u` — every bash
+  stage, and `create_envs.sh`. `_activate_env.sh` and `create_envs.sh` now turn
+  nounset off for activation only and restore it afterwards.
 - **`ENV BASH_ENV=/opt/conda/etc/profile.d/conda.sh`** rather than an entrypoint
   wrapper. `conda activate` does not work in a non-interactive shell unless
   `conda.sh` has been sourced, and `BASH_ENV` makes every `bash -c` source it.
@@ -187,10 +215,12 @@ Three choices in it are load-bearing:
 
 The environments are built from `envs/` *before* the rest of the repository is
 copied, so editing a stage script does not invalidate the expensive
-environment layers. The build then runs the repository's own checks and
-`create_envs.sh --verify-only`, so a broken image fails instead of shipping,
-and finally writes `envs/*.lock.yml` inside the image — the container carries
-its own version manifest.
+environment layers; the R packages are installed before both, from
+`envs/install_r_packages.R` alone. The build then runs the repository's own
+checks, `create_envs.sh --verify-only` and every R stage's `--help`, so a
+broken image fails instead of shipping, and finally writes `envs/*.lock.yml`
+inside the image — with `envs/R_packages.lock.tsv`, the container carries its
+own version manifest.
 
 `archive/` is deliberately **not** in `.dockerignore`: it is 1.5 MB, and 96 of
 the 127 rows in `metadata/frozen_inputs_checksums.tsv` point into it, so
@@ -355,6 +385,13 @@ when the attribute is present with another value (`lib/Parser.pm`,
 (non-)effect. Decision: B. Borges, 21 Dec 2026.
 
 Stages 09-09e now write under `${RESULTS_DIR}`.
+
+**Changed — FEELnc has its own environment, `env_feelnc`.** feelnc 0.2, the
+only bioconda release, is built against perl 5.26 and old perl modules. It did
+not solve inside `env_qc_align` under the strict channel priority bioconda
+requires; on its own, with flexible priority, it does (perl 5.26.2, bioperl
+1.7.2). Stage 09 now activates `env_feelnc`. Found in the first Docker build,
+21 Dec 2026.
 
 **Manuscript:** three modules and `--monoex=1` agree; the window does not.
 

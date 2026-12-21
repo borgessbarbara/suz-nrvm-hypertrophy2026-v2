@@ -16,6 +16,7 @@ tmp/
 
 # Lock files are generated inside the image by the build itself.
 envs/*.lock.yml
+envs/*.lock.tsv
 
 # Editor and OS noise
 .vscode/

@@ -438,7 +438,7 @@ replacing `data/frozen/`. Listed under "Closes on the re-run" below.
 
 ## R02 — mRNA/lncRNA DESeq2
 
-### 8.0 Two sets of phase lists — OPEN (found 22 Dec 2026)
+### 8.0 Two sets of phase lists — CLOSED (found 22 Dec 2026)
 
 R02 writes `early_mRNA.csv`, `sustained_mRNA.csv` and `late_mRNA.csv` twice:
 into `DESeq2_Multifactorial_Results_fixed/` (lines ~788-796, DE = padj < 0.05)
@@ -446,8 +446,9 @@ and `DESeq2_Multifactorial_Results_fixed2/` (lines ~2510-2523, DE = padj < 0.05
 and |log2FC| >= 1). The two sections are near-copies from the original script.
 Stages that searched by file name took the newest copy, `_fixed2`. Its rule
 matches the mRNA DE tables (`NE_vs_Ctrl_*_mRNA_DE.txt`, |log2FC| >= 1).
-Proposed: read `_fixed2` everywhere (R05, R11, R14 read these lists), and
-confirm with S. Urquiza which rule the published phase sets used.
+**Decision (B. Borges, 22 Dec 2026): use `_fixed2` everywhere** (R05, R11
+and R14 read these lists). Worth confirming with S. Urquiza that the
+published phase sets used the same rule.
 
 ### 8.1 Which physical library is "rep3" — CLOSED
 

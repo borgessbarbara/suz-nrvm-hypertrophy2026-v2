@@ -15,7 +15,7 @@ Delete this file when step 8 is done.
 1. Fixed input paths, no basename search (`find_input` / `in_file`):
    - mRNA DE: `<in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed/NE_vs_Ctrl_{6h,24h}_mRNA_DE.txt`
    - phase lists: `<in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed2/{early,sustained,late}_mRNA.csv`
-     (`_fixed2` proposed; see `OPEN_ISSUES.md` §8.0 — confirm before relying on it)
+     (`_fixed2` decided by B. Borges, 22 Dec 2026; `OPEN_ISSUES.md` §8.0)
    - KEGG: `<in-dir>/R02_deseq2_mRNA_lncRNA/GSEA_results/KEGG_6h_vs_24h_{Only6h,Only24h,Shared}_long_format_SYMBOLS.txt`
    - miRNA DE: `<in-dir>/R03_mirna_deseq2/miRNA_DE_per_timepoint/DE_miRNA_{Up,Down}_NE{6,24}.txt`
    - miRNA lists: `<in-dir>/R03_mirna_deseq2/miRNA_lists_for_IntaRNA/miRNAs_{UP,DOWN}_{6,24}hr.txt`
@@ -51,7 +51,7 @@ missing inputs stop the run.
 - Step 9: ceRNA, R20-R25. R20 must stop re-running DESeq2 on
   `raw_count_matrix_all_*` (rows from two callers; see `OPEN_ISSUES.md` §7.5).
 - Step 10: figure stages R05-R13, R15-R18 (fixed paths, Source Sans 3, no
-  bold, PDF/PNG pairs). R05, R11 also read the phase lists (§8.0).
+  bold, PDF/PNG pairs). R05 and R11 also read the phase lists: use `_fixed2` (§8.0).
 - Step 11: R26 and a full dry run of `_run_r_analysis.sh` in Docker.
 
 ## Testing setup that worked

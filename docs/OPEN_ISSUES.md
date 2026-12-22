@@ -371,9 +371,10 @@ analysis (per-caller DESeq2, CIRCexplorer2 result first), but the historical
 FASTAs' exact construction is unknown.
 
 **Needed:** confirmation that the reconstruction matches what was actually run.
-Also for a later step: R20 reruns DESeq2 on `raw_count_matrix_all_<tp>.txt`,
-whose rows come from two callers, so its size factors mix callers; R20 should
-use the R04b tables or the per-caller results instead.
+R20 no longer reruns DESeq2 on `raw_count_matrix_all_<tp>.txt` (rows from two
+callers): since 22 Dec 2026 it plots R04b's combined tables. In those tables
+`padj` comes from two per-caller BH corrections, so R20's FDR plots are an
+audit only.
 
 ### 13.1 "CIRCexplorer3" — CLOSED, the Methods were right
 

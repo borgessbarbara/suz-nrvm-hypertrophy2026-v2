@@ -1426,6 +1426,25 @@ expression is exploratory throughout — the phase-aware script says so
 explicitly — and Figure 3C circRNA and Figure S3A-B circRNA should be described
 that way.
 
+Step 9 (B. Borges, 22 Dec 2026):
+
+- **No DESeq2 in R20.** The original re-ran pairwise DESeq2 on
+  `raw_count_matrix_all_{6,24}.txt`. In the reconstruction those rows come from
+  two callers, so the size factors mixed CIRCexplorer2 and CIRIquant counts, and
+  the p values differed from R04b's, which Figure 3C, the IntaRNA FASTAs and
+  the triplets use. R20 now plots R04b's `06_`/`07_circRNA_sequences_de*_DE_complete_table.txt`,
+  which hold every tested locus (`OPEN_ISSUES.md` §7.5). Its README no longer
+  says those tables hold only selected circRNAs (true of the historical files,
+  not of R04b's).
+- **Nominal status taken from R04b** (`status`, set by R04b's `--alpha` and
+  `--lfc-cut`) instead of being recomputed with fixed values.
+- **FDR audit plots kept, with a caveat** in the subtitle and README: `padj`
+  comes from two per-caller Benjamini-Hochberg corrections merged into one table.
+- Fixed input paths under `<in-dir>/R04b_circRNA_de_temporal/` (the original
+  searched `--in-dir` recursively and skipped a missing annotation silently);
+  `--out-dir` defaults to `<in-dir>/R20_circRNA_volcanoes`; help text said "R19".
+- Deferred to step 10: Source Sans 3, no bold, hard-coded `png_dpi <- 600`.
+
 ## R21 — `21_ceRNA_coherent_pairs_triplets.R`
 
 **Original:**

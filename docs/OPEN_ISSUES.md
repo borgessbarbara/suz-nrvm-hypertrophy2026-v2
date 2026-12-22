@@ -23,7 +23,7 @@ Urquiza's email of 2 Nov 2026 and his two file packages
 §8.2 the notebook variant behind the frozen tables
 
 **S. Urquiza — still open**
-§3.4 StringTie flags · §5.4 ComBat_seq in the miRNA DE (R03) ·
+§3.4 StringTie flags ·
 §6.3 confirm the rule R03 now uses for the four `miRNAs_*hr.txt` lists
 
 **S. Urquiza — inputs to supply**
@@ -198,9 +198,9 @@ not.
 his package carries a template reconstructed from the 24 h command
 (`archive/resource_recovery_v1_original/commands/`). Stage 11 now runs both
 time points with the 24 h flags and labels the 6 h run as reconstructed.
-`DESmetadata_24h.csv` is unrecoverable; stage 11 writes `DESmetadata_<tp>.csv`
-(`sample,group`) from the sample sheet, labelled reconstructed. miRge's own DE
-output is not read downstream, so this affects only the miRge report.
+`DESmetadata_24h.csv` is unrecoverable. Stage 11 now runs without `-dex` by
+default (B. Borges, 22 Dec 2026), so no `-mdt` file is needed; miRge's own DE
+output is not read downstream.
 
 `data/external/mature.fa` (md5 `c0fbc0ae2aa8241afeae4b89fea9ed0f`, 48,885
 records, 764 `rno`) arrived in `rev2reponrvmpaper`. The record count is
@@ -227,19 +227,17 @@ Provenance note: the comments at `miRNAs_6_24.R:45-50` name different 24 h
 columns. They are superseded by this decision and were removed from R03 with
 the positional column code.
 
-### 5.4 ComBat_seq in the miRNA DE — not covered by the 2 Nov decision
+### 5.4 ComBat_seq in the miRNA DE — CLOSED
 
-Seba's decision removed ComBat_seq from the final **circRNA** DE (§7.2). R03
-still applies `ComBat_seq` to the miRNA counts, as the original did
-(`miRNAs_6_24.R`), in the per-time-point DE, the LRT and the Mfuzz input.
-
-`batch` in R03 is now the replicate index (Batch1, 2, 4). The original grouped
-by sequencing run (N1 = H1-4, N2 = SQ1-4, N4 = SQ13-16). With SQ3_mi/SQ4_mi
-dropped those two definitions still agree at 6 h but not at 24 h, where
-replicate 2 is H3_mi/H4_mi and replicate 1 is SQ15_mi/SQ16_mi.
-
-**Needed from S. Urquiza:** keep ComBat_seq for miRNA or not, and if kept,
-which batch definition.
+**Decided by B. Borges, 22 Dec 2026: ComBat_seq and the `+1` pseudocount are
+removed from R03.** The pairing goes into the DESeq2 design instead:
+`~ pair + condition` per time point, and pairs nested in time for the LRT
+(`~ time + time:pair + time:treatment` vs `~ time + time:pair + treatment`).
+`pair` is the matched Control/NE pair of a replicate at one time point; both
+batch definitions that were in play (replicate index; sequencing run
+H1-4 / SQ1-4 / SQ13-16) give the same three pairs within a time point, so the
+24 h disagreement no longer matters. The miRNA DE results change; see
+`CHANGES_FROM_ORIGINALS.md`, R03.
 
 ## Stages 13-16 — the circRNA branch
 

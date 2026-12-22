@@ -222,7 +222,7 @@ script's header. Nothing has a path baked in.
 | 09d | `09d_subset_merged_gtfs.sh` | qc_align | full gffcompare records for those IDs |
 | 09e | `09e_filter_out_lncRNAs.sh` | qc_align | lncRNA-depleted merged GTF — **needs gawk** |
 | 10 | `10_salmon_index_quant.sh` | qc_align | Salmon 2.14.0: decoy-aware gentrome index (rebuilt if the transcriptome FASTA changes), then quant of the 12 kept samples into `10_salmon_quant/<sample_id>/` |
-| 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, all 8 libraries per time point; needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
+| 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, the 6 kept libraries per time point (`-dex` off); needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
 | 12 | `12_intarna_run.sh` | intarna | 4 lncRNA–miRNA duplex runs |
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
 | 13 | `13_circrna_circexplorer.sh` | circrna | CIRCexplorer2 + CLEAR |

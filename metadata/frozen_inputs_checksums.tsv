@@ -114,7 +114,7 @@ data/frozen/README.md	3447	32db878b57383163ee4dd0b0e345291d
 data/frozen/hisat2_6_24_meta_ann.csv.gz	2867529	d1cce96c2f57db43fecbf3d13a9589a7
 data/frozen/hisat2_6_24_meta_novel_lncRNA.csv.gz	66174	6ce30006c8eca8df2a8c86d84379ed72
 metadata/curated_kegg_allowlist.tsv	911	20d9b2c990e4bc2eac0669e6c81164be
-metadata/external_inputs.tsv	7502	f3411dee8d34001cf18ff64b49dcad2e
+metadata/external_inputs.tsv	7651	4708f901bc2bbf8f31245c4be7b82deb
 metadata/fastq_manifest.tsv	11154	5c7eb5ae60763d20081e0fde9e62ebd5
 metadata/figure_script_map.tsv	7211	678c9de5e2c73c909fe37776b8080510
 metadata/final_sample_inclusion.tsv	1165	d5f902e3187d2d6f7e3f68368c98e571
@@ -124,5 +124,5 @@ metadata/reference_manifest.tsv	3361	1c915b22888df052ec7c27ae9b3758c8
 metadata/reference_release.tsv	1582	2b147a887a2fb203af74b71f4a8e920e
 metadata/smallRNA_samples.tsv	3242	9b686711493eef5fbd2ce468f320e185
 metadata/software_tool_inventory.tsv	6594	413b60ba3fe4db311a1968b5d9af4513
-metadata/stage_io.tsv	9648	1a28c4ee65ed54ee7625f15c27d9b540
+metadata/stage_io.tsv	9810	4b34439bcc3fa9a9322f02b38ba802a7
 metadata/supplementary_tables_map.tsv	3580	e4f649d2a5a95dc146e7310e83126b52

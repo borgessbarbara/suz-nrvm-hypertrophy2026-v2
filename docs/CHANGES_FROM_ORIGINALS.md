@@ -564,19 +564,26 @@ The stage now:
 
 - requires `SMALLRNA_FASTQ_DIR` and `MIRGE_LIB`, and reads the small-RNA sheet
   by column name (`sample_id`, `time`, `treatment`, `fastq`);
-- runs miRge3.0 once per time point on **all eight** libraries, as the 24 h
-  command did, with the recorded flags plus `-cpu` and `-mEC`; the 6 h run is
-  labelled reconstructed in the log;
-- writes `DESmetadata_<tp>.csv` (`sample,group`, group = treatment) for
-  `-dex -mdt`. The format follows `rScripts/difxp_DESeq.R` in the miRge3.0
-  source (`read.csv`, `design = ~group`, `tidy = TRUE`). The original
-  `DESmetadata_24h.csv` is unrecoverable, so this file is reconstructed.
-  `MIRGE_DEX=0` turns `-dex` off; nothing downstream reads miRge's DE output;
+- runs miRge3.0 once per time point with the recorded flags plus `-cpu` and
+  `-mEC`; the 6 h run is labelled reconstructed in the log;
 - copies the newest `miRge.*/miR.Counts.csv` to
-  `miR.Counts_{6h,24h}_all8.csv`, which R03 reads.
+  `miR.Counts_{6h,24h}_3v3.csv`, which R03 reads.
 
-Library selection moved to R03, so the 3 v 3 matrices are now derived, not
-external inputs.
+**Changed — only the kept libraries are quantified** (B. Borges, 22 Dec 2026).
+The 24 h command ran on all eight libraries. Stage 11 now runs on the six
+`include_final_analysis = yes` libraries per time point (3 Control + 3 NE,
+checked) and never on SQ5_mi, SQ6_mi, SQ3_mi or SQ4_mi. Every FASTQ is checked
+before miRge starts. miRge counts each library separately, so the kept
+libraries' counts should be the same either way; what changes is that nothing
+is computed jointly with the excluded ones.
+
+**Changed — `-dex` off by default** (B. Borges, 22 Dec 2026). miRge's own
+DESeq2 output is read by nothing downstream (R03 runs DESeq2), and its `-mdt`
+file `DESmetadata_24h.csv` is unrecoverable. `MIRGE_DEX=1` turns it on and
+writes `DESmetadata_<tp>.csv` (`sample,group`) for the kept libraries, in the
+format `rScripts/difxp_DESeq.R` in the miRge3.0 source reads.
+
+The 3 v 3 matrices are derived, not external inputs.
 
 ## Stage 12 — `12_intarna_run.sh`
 
@@ -834,7 +841,7 @@ naming H/SQ libraries. That code is replaced by `load_mirna_3v3()`:
 - new `--smallrna-samples` option (default `metadata/smallRNA_samples.tsv`);
 - keeps rows with `include_final_analysis == "yes"` (S. Urquiza, 2 Nov 2026:
   SQ5_mi, SQ6_mi, SQ3_mi, SQ4_mi excluded), requires 3 Control + 3 NE per time
-  point, and selects columns from `miR.Counts_{6h,24h}_all8.csv` by
+  point, and selects columns from `miR.Counts_{6h,24h}_3v3.csv` by
   `sample_id`;
 - names columns `<condition>_rep<replicate>` and writes the matrices under
   their original names plus `miRNA_3v3_sample_map.csv` to
@@ -867,9 +874,55 @@ with `/` are split into single miRBase IDs. Both rules are compared with the
 miRNAs in the supplied miRWalk outputs in
 `miRNA_lists_vs_miRWalk_history.tsv`. `OPEN_ISSUES.md` §6.3.
 
-**Not changed, open:** ComBat_seq on the miRNA counts. Seba's decision removed
-it from circRNA only; batch is now the replicate index, which no longer matches
-the original sequencing-run grouping at 24 h. See `OPEN_ISSUES.md` §5.4.
+**Changed — no ComBat_seq, no `+1`; pairing in the design** (B. Borges,
+22 Dec 2026; closes `OPEN_ISSUES.md` §5.4). The per-time-point DE added 1 to
+every count, ran `ComBat_seq` with batch = replicate and then fitted
+`~ condition` on the corrected counts; the LRT/Mfuzz section did the same
+across both time points. DESeq2 does not know the counts were adjusted, so its
+standard errors ignore the batch fit, and with one Control and one NE per batch
+that inflates significance. DESeq2 needs no pseudocount. Now:
+
+- per time point: `~ pair + condition` on the raw counts, where `pair` is the
+  matched Control/NE pair of a replicate (consecutive sample IDs, one NRVM
+  isolation; §8.1);
+- LRT: full `~ time + time:pair + time:treatment`, reduced
+  `~ time + time:pair + treatment`, pairs nested in time because whether a 6 h
+  and a 24 h pair share an isolation is not recorded (the DESeq2 vignette's
+  "individuals nested within groups" design). The Mfuzz input is the blind VST
+  of these raw counts.
+
+**This changes the miRNA DE results**: the `DE_miRNA_*_NE{6,24}.txt` tables,
+the IntaRNA miRNA lists built from them, the LRT table and the Mfuzz clusters,
+and every downstream stage that reads them (R09, R14, R21, R24, the bash 12/16
+IntaRNA queries).
+
+**Changed — one sample table from the sheet** (B. Borges, 22 Dec 2026). The
+12 labels and the treatment/time layout were written out by position in three
+more places, and the H/SQ batch of the exploratory "efecto batch" PCA was
+positional too: `"H","SQ","SQ"` per group, right at 6 h but wrong at 24 h,
+where replicate 2 (H3_mi, H4_mi) is the H pair and replicate 1 (SQ15_mi,
+SQ16_mi) is SQ. All models now take their colData from `mirna_coldata`, built
+once from the sheet and written to `miRNA_3v3_counts/miRNA_sample_table.csv`;
+H/SQ comes from the sample-ID prefix. That PCA's title no longer says "batch
+corrected" (a VST does not remove batch).
+
+**Changed — fixed input path, out-dir default, rounding** (B. Borges, 22 Dec
+2026). The count matrices are read from
+`<in-dir>/11_mirge3_output/miR.Counts_<tp>_3v3.csv` (no recursive search).
+`--out-dir` defaults to `<in-dir>/R03_mirna_deseq2`. miRge writes counts as
+floats; they are now rounded, with a warning if any is not a whole number,
+instead of truncated by `storage.mode <- "integer"`.
+
+**Fixed — two places where the original stops** (B. Borges, 22 Dec 2026),
+found by running R03 end to end on synthetic counts in R 4.6.2 /
+Bioconductor 3.24:
+
+- `mfuzz.plot()` was passed `xlab` and `ylab`, which it does not take
+  (Mfuzz 2.74), and it opened an X11 window by default, which fails without a
+  display. Both calls now pass `new.window = FALSE` and no axis labels.
+- The miRNA mega table read `miRNA_Mfuzz_clusters.csv` twice, first with
+  `read.delim()` (tab-separated), which gives one unusable column and stops
+  the `left_join()`. Only the `read.csv()` read is kept.
 
 ## R04 and R04b — the circRNA reconstruction
 

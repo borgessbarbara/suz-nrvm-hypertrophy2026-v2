@@ -23,9 +23,9 @@ source(file.path(.here, "lib", "plotting.R"))
 .opt <- parse_args(OptionParser(
   option_list = list(
     make_option("--in-dir", type = "character", default = "results",
-                help = "root directory searched for inputs [default %default]"),
-    make_option("--out-dir", type = "character", default = "results/R03_mirna_deseq2",
-                help = "output directory [default %default]"),
+                help = "pipeline results folder holding the stage 11 output [default %default]"),
+    make_option("--out-dir", type = "character", default = NULL,
+                help = "output directory [default <in-dir>/R03_mirna_deseq2]"),
     make_option("--dpi", type = "integer", default = 600,
                 help = "raster figure resolution [default %default]"),
     make_option("--smallrna-samples", type = "character", default = NULL,
@@ -42,7 +42,7 @@ source(file.path(.here, "lib", "plotting.R"))
   description = "\nR03: miRNA DESeq2 at 6 h and 24 h, temporal classification and the miRWalk export tables\nPorted from miRNAs_6_24.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
-out_dir  <- ensure_out_dir(.opt$`out-dir`)
+out_dir  <- ensure_out_dir(.opt$`out-dir` %||% file.path(base_dir, "R03_mirna_deseq2"))
 .suz_out_root <- out_dir
 png_dpi  <- .opt$dpi
 dpi_png  <- .opt$dpi
@@ -50,15 +50,20 @@ message("[R03] in-dir : ", base_dir)
 message("[R03] out-dir: ", out_dir)
 
 # --- input resolution --------------------------------------------------------
-.mirna_counts <- function(fname) find_input(fname, in_dir = base_dir,
-                                            what = paste("miRge count matrix", fname))
+# Fixed path, no search: <in-dir>/11_mirge3_output/miR.Counts_<tp>_3v3.csv.
+.mirna_counts <- function(fname) {
+  p <- file.path(base_dir, "11_mirge3_output", fname)
+  if (!file.exists(p)) stop("input not found: ", p, call. = FALSE)
+  normalizePath(p, winslash = "/")
+}
 
 # --- the 3-vs-3 matrices, built by sample name ------------------------------
-# Bash stage 11 quantifies all eight libraries of each time point and writes
-# miR.Counts_<tp>_all8.csv (miRge3.0's miR.Counts.csv: a miRNA column, then one
+# Bash stage 11 quantifies the six kept libraries of each time point and writes
+# miR.Counts_<tp>_3v3.csv (miRge3.0's miR.Counts.csv: a miRNA column, then one
 # column per library named after its FASTQ, e.g. H1_mi). The libraries kept
 # are the sheet's include_final_analysis == "yes" rows (S. Urquiza, 2 Nov 2026:
-# SQ5_mi, SQ6_mi, SQ3_mi and SQ4_mi are excluded). Columns are renamed
+# SQ5_mi, SQ6_mi, SQ3_mi and SQ4_mi are excluded); they are selected by name
+# here too. Columns are renamed
 # <condition>_rep<replicate> (Ctrl6_rep1 ...) and ordered Ctrl then NE, by
 # replicate. Every section below takes its matrices from here, so no section
 # depends on column positions. The two matrices are also written out, under
@@ -80,7 +85,7 @@ load_mirna_3v3 <- function(tp) {
     stop("expected 3 Control + 3 NE included ", tp, " libraries in ", .sheet_path,
          "; found: ", paste(keep$sample_id, collapse = ", "), call. = FALSE)
   }
-  f <- .mirna_counts(sprintf("miR.Counts_%s_all8.csv", tp))
+  f <- .mirna_counts(sprintf("miR.Counts_%s_3v3.csv", tp))
   raw <- utils::read.csv(f, header = TRUE, row.names = 1, check.names = FALSE)
   miss <- setdiff(keep$sample_id, colnames(raw))
   if (length(miss)) {
@@ -88,7 +93,15 @@ load_mirna_3v3 <- function(tp) {
          "\n  columns present: ", paste(colnames(raw), collapse = ", "), call. = FALSE)
   }
   m <- as.matrix(raw[, keep$sample_id, drop = FALSE])
-  storage.mode(m) <- "integer"     # miRge writes counts as floats (e.g. 12.0)
+  # miRge writes counts as floats (e.g. 12.0). Round rather than truncate, and
+  # say so if any value was not a whole number.
+  frac <- abs(m - round(m)) > 1e-8
+  if (any(frac, na.rm = TRUE)) {
+    warning(basename(f), ": ", sum(frac, na.rm = TRUE),
+            " non-integer counts rounded to the nearest integer", call. = FALSE)
+  }
+  m <- round(m)
+  storage.mode(m) <- "integer"
   colnames(m) <- paste0(keep$condition, "_rep", keep$replicate)
   attr(m, "sample_id") <- stats::setNames(keep$sample_id, colnames(m))
   m
@@ -107,6 +120,42 @@ utils::write.csv(data.frame(alias = unlist(lapply(mirna_3v3, colnames), use.name
                             sample_id = unlist(lapply(mirna_3v3, function(m) attr(m, "sample_id")),
                                                use.names = FALSE)),
                  file.path(.counts_dir, "miRNA_3v3_sample_map.csv"), row.names = FALSE)
+
+# --- sample table, built once from the sample sheet ---------------------------
+# One row per column of cbind(mirna_3v3[["6h"]], mirna_3v3[["24h"]]): Ctrl6,
+# NE6, Ctrl24, NE24, replicates ascending (the original's order). Every model
+# below takes its colData from here; nothing is laid out by position.
+#   pair    the matched Control/NE pair of a replicate at one time point
+#           (consecutive sample IDs, one NRVM isolation; docs/OPEN_ISSUES.md
+#           §8.1), coded pair1..pair3 within each time point. Whether a 6 h
+#           and a 24 h pair share an isolation is not recorded, so the
+#           12-sample models nest pair within time.
+#   series  H or SQ, the sample-ID prefix (H1-H4 vs SQ*).
+build_mirna_coldata <- function(mats) {
+  ids <- do.call(c, unname(lapply(mats, function(m) attr(m, "sample_id"))))
+  sh  <- .mi_sheet[match(ids, .mi_sheet$sample_id), , drop = FALSE]
+  cd <- data.frame(
+    sample    = names(ids),
+    sample_id = unname(ids),
+    treatment = factor(sh$treatment, levels = c("Control", "NE")),
+    time      = factor(sh$time, levels = c("6h", "24h")),
+    replicate = as.integer(sh$replicate),
+    stringsAsFactors = FALSE
+  )
+  cd$pair <- factor(paste0("pair", ave(cd$replicate, cd$time,
+                                       FUN = function(r) match(r, sort(unique(r))))))
+  cd$series <- factor(sub("[0-9].*$", "", cd$sample_id))
+  cd$group  <- paste(cd$treatment, cd$time, sep = "_")
+  rownames(cd) <- cd$sample
+  if (anyNA(cd$treatment) || anyNA(cd$time))
+    stop("treatment must be Control/NE and time 6h/24h in ", .sheet_path, call. = FALSE)
+  if (any(table(cd$time, cd$pair) != 2))
+    stop("each time point needs one Control and one NE per pair", call. = FALSE)
+  cd
+}
+mirna_coldata <- build_mirna_coldata(mirna_3v3)
+utils::write.csv(mirna_coldata, file.path(.counts_dir, "miRNA_sample_table.csv"),
+                 row.names = FALSE)
 
 # ==============================
 # Análisis de miRNAs NE 6h / 24h
@@ -140,22 +189,14 @@ counts_24  <- counts_24[common_ids, ]
 
 mirna_counts <- cbind(counts_6, counts_24)
 
-# Orden de columnas (muestras) consistente
-samples_mirna <- c("Ctrl6_rep1", "Ctrl6_rep2", "Ctrl6_rep4",
-                   "NE6_rep1",   "NE6_rep2",   "NE6_rep4",
-                   "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-                   "NE24_rep1",  "NE24_rep2",  "NE24_rep4")
+# Orden de columnas (muestras) consistente: from the sample table
+samples_mirna <- mirna_coldata$sample
 
 mirna_counts <- mirna_counts[, samples_mirna]
 
 # 4) Metadatos de las muestras (colData) ----------------------
 
-sampleTable_mirna <- data.frame(
-  sample    = samples_mirna,
-  treatment = factor(rep(c("Control", "NE", "Control", "NE"), each = 3)),
-  time      = factor(rep(c("6h", "24h"), each = 6))
-)
-rownames(sampleTable_mirna) <- samples_mirna
+sampleTable_mirna <- mirna_coldata[, c("sample", "treatment", "time")]
 
 sampleTable_mirna$treatment <- relevel(sampleTable_mirna$treatment, ref = "Control")
 sampleTable_mirna$time      <- relevel(sampleTable_mirna$time,      ref = "6h")
@@ -359,25 +400,15 @@ message("Análisis de miRNAs completado (DESeq2, QC, volcanos y listas para miRW
 
 
 ##Veamos con efecto batch
-samples_mirna <- c("Ctrl6_rep1", "Ctrl6_rep2", "Ctrl6_rep4",
-                   "NE6_rep1",   "NE6_rep2",   "NE6_rep4",
-                   "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-                   "NE24_rep1",  "NE24_rep2",  "NE24_rep4")
+# batch = H vs SQ, from the sample ID. The original wrote it by position
+# ("H","SQ","SQ" per group), which is right at 6 h but wrong at 24 h, where
+# replicate 2 (H3_mi, H4_mi) is the H pair, not replicate 1 (SQ15_mi, SQ16_mi).
+samples_mirna <- mirna_coldata$sample
 
 mirna_counts <- mirna_counts[, samples_mirna]
 
-sampleTable_mirna <- data.frame(
-  sample    = samples_mirna,
-  treatment = factor(rep(c("Control", "NE", "Control", "NE"), each = 3)),
-  time      = factor(rep(c("6h", "24h"), each = 6)),
-  batch     = factor(c(
-    # 6h:   Ctrl6_rep1, Ctrl6_rep2, Ctrl6_rep4, NE6_rep1, NE6_rep2, NE6_rep4
-    "H","SQ","SQ", "H","SQ","SQ",
-    # 24h:  Ctrl24_rep1, Ctrl24_rep2, Ctrl24_rep4, NE24_rep1, NE24_rep2, NE24_rep4
-    "H","SQ","SQ", "H","SQ","SQ"
-  ))
-)
-rownames(sampleTable_mirna) <- samples_mirna
+sampleTable_mirna <- mirna_coldata[, c("sample", "treatment", "time")]
+sampleTable_mirna$batch <- mirna_coldata$series
 
 sampleTable_mirna$treatment <- relevel(sampleTable_mirna$treatment, ref = "Control")
 sampleTable_mirna$time      <- relevel(sampleTable_mirna$time,      ref = "6h")
@@ -410,7 +441,7 @@ p_pca_mi <- ggplot(pcaData_mi,
   xlab(paste0("PC1: ", percentVar_mi[1], "%")) +
   ylab(paste0("PC2: ", percentVar_mi[2], "%")) +
   theme_bw() +
-  ggtitle("PCA – miRNAs NE vs Control (6h / 24h, corregido por batch)") +
+  ggtitle("PCA – miRNAs NE vs Control (6h / 24h; shape = H/SQ series)") +
   labs(shape = "batch")
 
 ggsave(file.path(output_dir, "PCA_miRNA_6h_24h_batchCorrected.png"),
@@ -448,34 +479,14 @@ counts_24  <- counts_24[common_ids, ]
 
 mirna_counts <- cbind(counts_6, counts_24)
 
-# Orden coherente de muestras
-samples <- c("Ctrl6_rep1","Ctrl6_rep2","Ctrl6_rep4",
-             "NE6_rep1","NE6_rep2","NE6_rep4",
-             "Ctrl24_rep1","Ctrl24_rep2","Ctrl24_rep4",
-             "NE24_rep1","NE24_rep2","NE24_rep4")
+# Orden coherente de muestras: from the sample table
+samples <- mirna_coldata$sample
 
 mirna_counts <- mirna_counts[, samples]
 
 # 4) Metadata (colData) --------------------------------------
 
-sampleTable_mi <- data.frame(
-  sample    = samples,
-  treatment = c(rep("Control", 3),  # Ctrl6
-                rep("NE",      3),  # NE6
-                rep("Control", 3),  # Ctrl24
-                rep("NE",      3)), # NE24
-  time      = c(rep("6h", 6),
-                rep("24h", 6))
-)
-
-sampleTable_mi$treatment <- factor(sampleTable_mi$treatment,
-                                   levels = c("Control","NE"))
-sampleTable_mi$time <- factor(sampleTable_mi$time,
-                              levels = c("6h","24h"))
-
-rownames(sampleTable_mi) <- sampleTable_mi$sample
-sampleTable_mi$group <- with(sampleTable_mi,
-                             paste(treatment, time, sep = "_"))
+sampleTable_mi <- mirna_coldata[, c("sample", "treatment", "time", "group")]
 
 # 5) DESeqDataSet y filtrado básico --------------------------
 
@@ -534,55 +545,47 @@ dev.off()
 
 
 library(DESeq2)
-library(sva)        # para ComBat_seq
 library(pheatmap)
 library(RColorBrewer)
 
-# Per-time-point DE: ComBat_seq on replicate batch, then DESeq2 ~ condition,
-# padj < 0.05 and |log2FC| >= 0.5. This writes the DE_miRNA_*_NE6/_NE24 files
-# that R14, R21 and the temporal sections below read.
+# Per-time-point DE: DESeq2 ~ pair + condition on the raw counts, padj < 0.05
+# and |log2FC| >= 0.5. This writes the DE_miRNA_*_NE6/_NE24 files that R14,
+# R21 and the temporal sections below read.
 #
 # The original (miRNAs_6_24.R:473-600) is one hand-edited block: it read the
 # 6 h matrix, defined condition first for 24 h and then for 6 h, and wrote only
 # the NE6 files. The NE24 files every later section reads were produced by
 # re-running that block on the 24 h matrix. Here the block is one function run
-# for both time points; the statistics are unchanged.
+# for both time points.
 #
-# ComBat_seq is applied as in the original. It is NOT part of S. Urquiza's
-# 2 Nov 2026 decision, which covered circRNA only - see docs/OPEN_ISSUES.md.
+# Changed (B. Borges, 22 Dec 2026): the original added 1 to every count, ran
+# ComBat_seq with batch = replicate and then fitted ~ condition on the
+# corrected counts. DESeq2 does not know the counts were adjusted, so its
+# standard errors ignore the batch fit, and with one Control and one NE per
+# batch that inflates significance; DESeq2 needs no pseudocount. The pairing
+# now goes in the design instead (~ pair + condition), on the raw counts.
 de_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_DE_per_timepoint"))
 
 run_mirna_de_timepoint <- function(tp) {
   t_num <- sub("h$", "", tp)
   lev   <- paste0(c("Ctrl_", "NE_"), t_num)
 
-  # 1) Counts (Ctrl reps then NE reps), +1 as in the original
-  countdata <- mirna_3v3[[tp]] + 1L
-  countdata_clean <- na.omit(countdata)
+  # 1) Raw counts (Ctrl reps then NE reps)
+  countdata_clean <- na.omit(mirna_3v3[[tp]])
 
-  # 2) Condition and batch. Batch is the replicate index: Batch1, Batch2,
-  # Batch3 for rep1, rep2, rep4, as the original's positional labels were.
-  condition <- factor(ifelse(grepl("^Ctrl", colnames(countdata_clean)), lev[1], lev[2]),
-                      levels = lev)
-  rep_idx <- sub(".*_rep", "", colnames(countdata_clean))
-  batch   <- factor(paste0("Batch", match(rep_idx, sort(unique(rep_idx)))))
-
+  # 2) Condition and pair, from the sample table
+  cd <- mirna_coldata[match(colnames(countdata_clean), mirna_coldata$sample), ]
   coldata <- data.frame(
-    row.names  = colnames(countdata_clean),
-    condition  = condition,
-    batch      = batch
+    row.names  = cd$sample,
+    condition  = factor(ifelse(cd$treatment == "Control", lev[1], lev[2]), levels = lev),
+    pair       = droplevels(cd$pair)
   )
 
-  # 3) ComBat_seq
-  combat_counts <- ComBat_seq(counts = countdata_clean,
-                              batch  = coldata$batch,
-                              group  = coldata$condition)
-
-  # 4) DESeqDataSet on the corrected counts
+  # 3-4) DESeqDataSet, pair as a blocking factor
   dds <- DESeqDataSetFromMatrix(
-    countData = combat_counts,
+    countData = countdata_clean,
     colData   = coldata,
-    design    = ~ condition
+    design    = ~ pair + condition
   )
 
   # 5) At least 5 reads in at least 3 samples
@@ -615,7 +618,7 @@ run_mirna_de_timepoint <- function(tp) {
          plotPCA(vsdata, intgroup = "condition"), width = 6, height = 5, dpi = 300)
 
   # 8) Results and the combined table
-  res   <- results(dds)         # NE vs Ctrl at this time point
+  res   <- results(dds, contrast = c("condition", lev[2], lev[1]))   # NE vs Ctrl at this time point
   sigs  <- res
 
   norm_counts <- counts(dds, normalized = TRUE)
@@ -1263,7 +1266,6 @@ library(dplyr)
 library(tibble)
 library(Mfuzz)
 library(Biobase)
-library(sva)   # <-- para ComBat_seq
 
 # -------- 0. INPUTS --------
 
@@ -1294,52 +1296,25 @@ counts_24  <- counts_24[common_ids, ]
 counts_all <- cbind(counts_6, counts_24)
 samples_all <- colnames(counts_all)
 
-# -------- 2. colData multifactorial (time + treatment + batch) --------
+# -------- 2. colData multifactorial (time + treatment + pair) --------
 
-sampleTable_all <- data.frame(
-  sample    = samples_all,
-  treatment = factor(c(rep("Control", 3),  # Ctrl6 (3 reps)
-                       rep("NE",      3),  # NE6
-                       rep("Control", 3),  # Ctrl24
-                       rep("NE",      3)), # NE24
-                     levels = c("Control","NE")),
-  time      = factor(c(rep("6h", 6),
-                       rep("24h", 6)),
-                     levels = c("6h","24h"))
-)
+sampleTable_all <- mirna_coldata[match(samples_all, mirna_coldata$sample),
+                                 c("sample", "treatment", "time", "pair")]
 
-# Batch by replicate index (rep1 -> N1, rep2 -> N2, rep4 -> N4), as the
-# original's positional labels assigned it. The original comment here read the
-# batches as sequencing runs (N1 = H1-H4, N2 = SQ1-SQ4, N4 = SQ13-SQ16); under
-# the confirmed sample set the replicate index no longer coincides with that
-# grouping at 24 h. See docs/OPEN_ISSUES.md.
-sampleTable_all$batch <- factor(c("N1","N2","N4",
-                                  "N1","N2","N4",
-                                  "N1","N2","N4",
-                                  "N1","N2","N4"))
-
-rownames(sampleTable_all) <- sampleTable_all$sample
-
-# -------- 3. ComBat_seq para corregir batch --------
-
-# Grupo biológico: combinación de time y treatment
-group_all <- with(sampleTable_all,
-                  interaction(time, treatment, drop = TRUE))
-
-combat_counts_all <- ComBat_seq(
-  counts = as.matrix(counts_all),
-  batch  = sampleTable_all$batch,
-  group  = group_all
-)
-
-# -------- 4. DESeqDataSet (con counts corregidos por batch) --------
-
+# -------- 3-4. DESeqDataSet on the raw counts, pairs nested in time --------
+# Changed (B. Borges, 22 Dec 2026): the original ran ComBat_seq with batch =
+# replicate index across both time points and then fitted the interaction
+# model on the corrected counts. The pairing now goes in the design, nested in
+# time because whether a 6 h and a 24 h pair share an isolation is not recorded
+# (DESeq2 vignette, "individuals nested within groups"):
+#   full    ~ time + time:pair + time:treatment
+#   reduced ~ time + time:pair + treatment
+# The LRT still asks whether the NE effect differs between 6 h and 24 h.
 dds_all <- DESeqDataSetFromMatrix(
-  countData = combat_counts_all,
+  countData = as.matrix(counts_all),
   colData   = sampleTable_all,
-  design    = ~ time + treatment + time:treatment
+  design    = ~ time + time:pair + time:treatment
 )
-# (no incluimos batch en el diseño porque ya fue corregido por ComBat_seq)
 
 # Filtro suave para miRNAs
 keep_all <- rowSums(counts(dds_all) >= min_counts) >= min_samples
@@ -1349,7 +1324,7 @@ dds_all  <- dds_all[keep_all, ]
 
 dds_all <- DESeq(dds_all,
                  test    = "LRT",
-                 reduced = ~ time + treatment)  # quitamos la interacción
+                 reduced = ~ time + time:pair + treatment)  # quitamos la interacción
 
 res_LRT <- results(dds_all)
 res_LRT_tbl <- as.data.frame(res_LRT) %>%
@@ -1404,11 +1379,13 @@ cl <- mfuzz(eset, c = c_clusters, m = m_val)
 
 png(file.path(outdir_mfuzz, "miRNA_Mfuzz_clusters.png"),
     width = 2000, height = 2000, res = 250)
+# mfuzz.plot() takes no xlab/ylab (the original passed them, which stops the
+# stage), and new.window = FALSE keeps it on the open png() device instead of
+# opening an X11 window, which fails without a display.
 mfuzz.plot(eset, cl = cl,
            mfrow       = c(2, 2),
            time.labels = colnames(vst_group_means),
-           xlab = "Condición / tiempo",
-           ylab = "Expresión VST estandarizada")
+           new.window  = FALSE)
 dev.off()
 
 membership_tbl <- as.data.frame(cl$membership) %>%
@@ -1538,7 +1515,8 @@ png(file.path(outdir_mfuzz, "miRNA_Mfuzz_clusters_DEonly.png"),
     width = 2000, height = 2000, res = 250)
 mfuzz.plot(eset_de, cl = cl_de,
            mfrow       = c(2, 2),
-           time.labels = colnames(vst_de))
+           time.labels = colnames(vst_de),
+           new.window  = FALSE)
 dev.off()
 
 # -------- 5. Guardar membresía y cluster (formato compatible con mega tabla) --------
@@ -1637,13 +1615,10 @@ mega <- mega %>%
 
 # -------- 5. Agregar cluster Mfuzz --------
 
-mfuzz <- read.delim(mfuzz_file, header = TRUE)
-
-mega <- mega %>%
-  left_join(mfuzz, by = "miRNA_id")
-
-mfuzz <- read.csv(file.path(.suz_out_root, "miRNA_Mfuzz_temporal", "miRNA_Mfuzz_clusters.csv"),
-                  header = TRUE, check.names = FALSE)
+# The original read this CSV twice, first with read.delim() (tab-separated),
+# which gives one unusable column and stops the left_join(); only the read.csv()
+# read is kept.
+mfuzz <- read.csv(mfuzz_file, header = TRUE, check.names = FALSE)
 
 mega <- mega %>%
   left_join(mfuzz, by = "miRNA_id")

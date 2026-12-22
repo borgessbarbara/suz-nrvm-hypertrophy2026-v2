@@ -175,3 +175,4 @@ bash09	out	lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt	historical alias 
 04	out	README_RECONSTRUCTION.txt	both R04 and R04b write one into their own output dir
 03	out	miRNA_sample_table.csv	colData for every R03 model (treatment, time, pair, series); in miRNA_3v3_counts/
 bash13	out	_CIRCRNA_circularRNA_known.txt	one per kept sample: 13_circexplorer/<sample_id>_circexplorer_results/<sample_id>_CIRCRNA_circularRNA_known.txt; read by R04
+bash14	out	.gtf	one per kept sample: 14_ciriquant/<sample_id>/<sample_id>.gtf (CIRIquant calls); read by R04

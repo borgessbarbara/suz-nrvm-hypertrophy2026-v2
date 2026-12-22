@@ -694,8 +694,29 @@ CLEAR will expect CIRCscore to appear somewhere; it does not.
 
 **Originals:** `CIRIquant_all_run_2023_Seba_NE_Cardio_1.sh`, `_2.sh`, `_3.sh`.
 
-**Changed:** same consolidation. The `rn8.yml` config is not in any package, so
-the stage **fails loudly with a pointer** rather than guessing a configuration.
+**Changed:** same consolidation. The `rn8.yml` config is not in any package;
+with no `--config` the stage generates an equivalent one from the active
+reference and the indexes of stages 12b and 04, and prints it
+(`OPEN_ISSUES.md` §7.4).
+
+**Changed 22 Dec 2026 (B. Borges):**
+
+- **Kept libraries only** (`LONGRNA_KEEP_IDS`); SQ3_ln, SQ4_ln, SQ5_ln and
+  SQ6_ln are never processed, and `--only` accepts kept samples only. FASTQ
+  paths come from the sample sheet (`fastq_path`, `FASTQ_DIR`), not
+  `fastq_manifest.tsv`.
+- **Defaults fixed:** the HISAT2 index now defaults to where stage 04 writes
+  it (`$RESULTS_DIR/04_hisat2_sam/hisat2_index`; the old default
+  `references/hisat2_GRCr8/GRCr8` is built by no stage), the BWA index to
+  `$REF_DIR/bwa_GRCr8/GRCr8`. Outputs go under
+  `${RESULTS_DIR:-results}/14_ciriquant`.
+- **Every input checked before the first sample:** references or `--config`,
+  all FASTQs, the tools, and with `--use-circexplorer-prior` each sample's
+  stage 13 file. The stage stops if CIRIquant writes no `<sample>.gtf`.
+- **fastp reads the `.gz` files directly** (same settings).
+- The `--use-circexplorer-prior` directory is made absolute, because
+  CIRIquant runs from inside the output directory. The option stays off by
+  default.
 
 ### Stage 15 — `15_circrna_ciri_as.sh`
 

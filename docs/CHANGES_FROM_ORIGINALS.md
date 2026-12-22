@@ -816,6 +816,44 @@ directory, taking the newest copy, so an old results folder could become an
 input. The output folder defaults to `<in-dir>/R01_transcriptome_metadata`
 instead of a fixed `results/`.
 
+**Changed — novel-transcript classification (B. Borges, 22 Dec 2026).**
+The notebook kept as "novel" only FEELnc lncRNA calls with class code u, i or
+x, and dropped reference transcripts FEELnc called lncRNA against Ensembl
+(classes other than "=" and "c"). R01 now:
+
+- calls a transcript novel when its ID is not a transcript ID of the reference
+  GTF (new input: the active release's GTF under `$REF_DIR`, or `--ref-gtf`);
+  reference transcripts are those IDs, whatever their class code;
+- routes novel transcripts by GffCompare class code: u, x, i and y make novel
+  genes; c, j, k, m, n, o (and "=" with a non-reference ID) are novel isoforms
+  assigned to the reference gene in `ref_gene_id`; e, s, p, r are excluded;
+- splits i into `i_sense` / `i_antisense` by comparing the transcript's strand
+  with the reference transcript whose intron holds it (GffCompare assigns i on
+  both strands);
+- takes coding potential from FEELnc only (stage 09 unchanged, decision
+  B. Borges 22 Dec 2026: no CPC2): coding = in `codpot/<P>.mRNA.gtf`,
+  non-coding = FEELnc candidate not called mRNA, otherwise not tested. FEELnc's
+  200 nt minimum is the only length filter;
+- labels genes: reference genes and novel isoforms follow the reference
+  `gene_biotype`; a novel gene is protein_coding if any of its transcripts is
+  coding, lncRNA if all tested transcripts are non-coding (B. Borges,
+  22 Dec 2026), with mixed genes flagged (`mixed_coding`);
+- lncRNA subtypes: u intergenic, i_sense sense_intronic, i_antisense
+  antisense_intronic, x antisense_exonic, y intron_host (gene level: longest
+  tested transcript);
+- keeps every reference transcript with its Ensembl biotype;
+  `_incompatible_lncRNA.csv` is now a report, nothing is removed;
+- writes three new tables: `_novel_transcripts_classified.csv`,
+  `_novel_genes.csv`, `_tx2gene.csv`. `_meta_novel_lncRNA.csv` keeps its
+  layout (transcripts of novel lncRNA genes) and gains `class_detail`,
+  `feelnc_call`, `transcript_lncRNA_subtype`, `gene_lncRNA_subtype`,
+  `mixed_subtype`. The final GTF now also holds novel protein-coding genes and
+  novel isoforms, with an `assigned_gene_id` attribute.
+
+This changes the novel lncRNA counts and adds novel isoforms and novel
+protein-coding genes; the frozen tables (data/frozen/) are not comparable
+class for class. See OPEN_ISSUES §8.4-8.6.
+
 **Noted, not changed:** every row of the shipped classifier output
 `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt` already has `isBest == 1`
 (42,040 of 42,040), so the `isBest` filter in R08/R14 is a **no-op on this

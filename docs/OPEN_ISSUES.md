@@ -23,12 +23,15 @@ Urquiza's email of 2 Nov 2026 and his two file packages
 §8.2 the notebook variant behind the frozen tables
 
 **S. Urquiza — still open**
-§3.4 StringTie flags ·
+§3.4 StringTie flags · §8.6 whether the long-RNA libraries are stranded ·
 §6.3 confirm the rule R03 now uses for the four `miRNAs_*hr.txt` lists
 
 **S. Urquiza — inputs to supply**
 §5.1 the miRBase release · §5.2 small-RNA FASTQ checksums · §6.2 the three
 6 h-Up miRWalk files · §12.3 the Affinity and Cytoscape sources
+
+**B. Borges — confirm decisions taken for her**
+§8.4 class "y" as a novel gene · §8.5 codes c, "=", e, s, p, r
 
 **Needs a run, not a decision**
 §7.5 the circRNA reconstruction · §11.1 the two new panels against the
@@ -446,6 +449,53 @@ annotated-versus-novel lncRNA split.
 the frozen copies, and re-read Figure 2B's counts, Figure 2C and the Figure S2
 lncRNA inventory off the new tables. Report the delta to S. Urquiza before
 replacing `data/frozen/`. Listed under "Closes on the re-run" below.
+
+### 8.4 Class "y" is a novel gene, not a novel isoform — Decided by Claude for B. Borges, 22 Dec 2026 — confirm
+
+The classification diagram put "y" with the same-strand overlaps (Branch B).
+In GffCompare "y" means the query holds a reference transcript inside one of
+its introns, with no exon overlap (gclib `getOvlData`: "all reference exons
+are within transfrag introns"). The reference named in `ref_gene_id` is then a
+gene nested in the novel transcript's intron, not a gene the transcript is an
+isoform of. Assigning the transcript to it would add reads from different
+exons to that gene's counts. R01 therefore treats "y" as a novel gene, with
+lncRNA subtype `intron_host`.
+
+### 8.5 Codes outside the diagram — Decided by Claude for B. Borges, 22 Dec 2026 — confirm
+
+- **c** (contained in a reference, intron chain compatible) with a novel ID:
+  a fragment of a known transcript, assigned to the reference gene like the
+  other novel isoforms.
+- **"="** with a novel ID: same intron chain as a reference transcript;
+  assigned to the reference gene (`reference_match`).
+- **e** (single-exon fragment partly over a reference intron, possible
+  pre-mRNA), **s** (intron match on the opposite strand, usually a strand
+  error), **p** (polymerase run), **r** (repeat): excluded. They keep their
+  StringTie gene in `_tx2gene.csv` with `gene_source = excluded`; R02 must
+  drop them from gene-level counts.
+- **"."** is never written to `.tmap` (GffCompare turns codes below "/" into
+  "u").
+- An "i" whose reference transcript is missing from the reference GTF is
+  excluded (`i_unknown_ref_strand`): its strand cannot be compared.
+
+Counts per code are in `SUMMARY_06_novel_class_codes.csv`.
+
+### 8.6 Sense/antisense calls rest on multi-exon transcripts only
+
+Stages 04 and 06 run without a strandedness option (no
+`--rna-strandness`, no `--rf`), so StringTie takes strand from splice sites
+and single-exon transcripts get strand ".". R01 drops unstranded transcripts
+(counted as `excluded / unstranded`). `i_antisense` and `x` are therefore
+multi-exon calls. **Needed (S. Urquiza):** whether the long-RNA libraries are
+stranded; Salmon's `lib_format_counts.json` from stage 10 also answers it.
+If they are, adding the strand flag to stages 04/06 would recover single-exon
+antisense transcripts (changes the assembly; not done).
+
+Sources: GffCompare v0.12.10 `gffcompare.cpp` (`reclass_XStrand`) and gclib
+`gff.cpp` (`getOvlData`, master branch), https://github.com/gpertea/gffcompare,
+https://github.com/gpertea/gclib; FEELnc `FEELnc_filter.pl`,
+https://github.com/tderrien/FEELnc; Pertea G, Pertea M, F1000Research
+2020;9:304; Wucher V et al., Nucleic Acids Res 2017;45:e57.
 
 ## R02 — mRNA/lncRNA DESeq2
 

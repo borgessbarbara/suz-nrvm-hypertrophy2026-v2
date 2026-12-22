@@ -6,6 +6,9 @@ stage	direction	filename	note
 01	out	hisat2_6_24_incompatible_lncRNA.csv
 01	out	hisat2_6_24.compatible.gtf
 01	out	hisat2_6_24_final_annotated.gtf	into gtf_outputs/
+01	out	hisat2_6_24_novel_transcripts_classified.csv	every novel transcript: class code, branch, FEELnc call, category
+01	out	hisat2_6_24_novel_genes.csv	novel genes with gene-level biotype (any coding transcript -> protein_coding)
+01	out	hisat2_6_24_tx2gene.csv	every merged-GTF transcript -> reference or novel gene; gene_source=excluded rows are not counted
 02	out	NE_vs_Ctrl_6h_mRNA_DE.txt
 02	out	NE_vs_Ctrl_24h_mRNA_DE.txt
 02	out	NE_vs_Ctrl_6h_lncRNA_DE.txt
@@ -137,6 +140,8 @@ bash11	out	miR.Counts_24h_3v3.csv	miRge3.0 miR.Counts.csv for the six kept 24 h 
 bash07	out	merged.annotated.gtf	gffcompare
 bash07	out	merged.tmap	gffcompare; read by R01
 bash09	out	lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt	FEELnc classifier
+bash09	out	CNE_6_24_HISAT2.annotated.gtf	FEELnc_filter candidates; read by R01 from 09_feelnc_classify/
+bash09	out	CNE_6_24_HISAT2.mRNA.gtf	FEELnc_codpot coding calls; read by R01 from 09_feelnc_classify/codpot/
 bash09d	out	CNE_6_24_HISAT2.annotated.lncRNA_tx.gtf
 bash09e	out	filtered_merged_CNE_6_24_HISAT2.annotated.gtf
 bash10	out	quant.sf	one per kept sample: 10_salmon_quant/<sample_id>/quant.sf; read by R02 through metadata/longRNA_samples.tsv

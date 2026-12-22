@@ -243,7 +243,7 @@ no stage reads a file a later stage produces.
 
 | # | Stage | Produces |
 |---|---|---|
-| 01 | `transcriptome_metadata_annotation` | the `meta_*` tables — **the only biomaRt call** |
+| 01 | `transcriptome_metadata_annotation` | the `meta_*` tables, novel-transcript classification (GffCompare class code + FEELnc), novel genes and `tx2gene` — **the only biomaRt call** |
 | 02 | `deseq2_mRNA_lncRNA` | mRNA/lncRNA DE, temporal phases, correlations |
 | 03 | `mirna_deseq2` | miRNA DE and temporal tables, the four IntaRNA miRNA lists |
 | 04 | `circRNA_annotation_merge` | locus merge, unfiltered BSJ matrix — **RECONSTRUCTED** |

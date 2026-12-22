@@ -23,7 +23,7 @@ Urquiza's email of 2 Nov 2026 and his two file packages
 §8.2 the notebook variant behind the frozen tables
 
 **S. Urquiza — still open**
-§3.4 StringTie flags · §8.6 whether the long-RNA libraries are stranded ·
+§3.4 StringTie flags ·
 §6.3 confirm the rule R03 now uses for the four `miRNAs_*hr.txt` lists
 
 **S. Urquiza — inputs to supply**
@@ -31,14 +31,15 @@ Urquiza's email of 2 Nov 2026 and his two file packages
 6 h-Up miRWalk files · §12.3 the Affinity and Cytoscape sources
 
 **B. Borges — confirm decisions taken for her**
-§8.4 class "y" as a novel gene · §8.5 codes c, "=", e, s, p, r
+§8.4 class "y" as a novel gene · §8.5 codes c, "=", e, s, p, r ·
+§8.7 novel protein-coding genes outside the R02 mRNA groups
 
 **Needs a run, not a decision**
 §7.5 the circRNA reconstruction · §11.1 the two new panels against the
 published figures · §15 loose ends · "Closes on the re-run" below
 
 **S. Urquiza — manuscript text**
-§14, now twenty-one items
+§14, now twenty-four items
 
 ### What blocks what
 
@@ -480,16 +481,38 @@ lncRNA subtype `intron_host`.
 
 Counts per code are in `SUMMARY_06_novel_class_codes.csv`.
 
-### 8.6 Sense/antisense calls rest on multi-exon transcripts only
+### 8.6 Strandedness — CLOSED by decision: analysed as unstranded
 
-Stages 04 and 06 run without a strandedness option (no
-`--rna-strandness`, no `--rf`), so StringTie takes strand from splice sites
-and single-exon transcripts get strand ".". R01 drops unstranded transcripts
-(counted as `excluded / unstranded`). `i_antisense` and `x` are therefore
-multi-exon calls. **Needed (S. Urquiza):** whether the long-RNA libraries are
-stranded; Salmon's `lib_format_counts.json` from stage 10 also answers it.
-If they are, adding the strand flag to stages 04/06 would recover single-exon
-antisense transcripts (changes the assembly; not done).
+**Decision (B. Borges and S. Urquiza, 22 Dec 2026):** the long-RNA data are
+analysed as unstranded for now.
+
+The Methods describe "directional libraries" after rRNA depletion, so the
+libraries are stranded, but the library kit (and with it the orientation,
+RF or FR) is not named anywhere in the material received. The authors' own
+paired-end HISAT2 and StringTie commands for this dataset carry no strand
+option (`bash_scripts.txt:78-90`, `:107`, `:109`; the `--rna-strandness R`
+at `:95` is a single-end run of another dataset), and Salmon ran with
+`-l A` (auto-detect, `:241-265`). The pipeline matches that.
+
+Consequence, kept in mind when reading R01: StringTie takes strand from
+splice sites only, so single-exon transcripts get strand "." and R01 drops
+them (`excluded / unstranded`); `i_antisense` and `x` calls are multi-exon
+only. To revisit: the kit name from the provider's report, or any Salmon
+`lib_format_counts.json`, gives the orientation; the flags would then go into
+stages 04 (`--rna-strandness`) and 06 (`--rf`/`--fr`). Manuscript wording:
+§14.23.
+
+### 8.7 Novel protein-coding genes stay out of the R02 mRNA groups — Decided by Claude for B. Borges, 22 Dec 2026 — confirm
+
+R02 reads R01's `_novel_genes.csv` and labels novel protein-coding genes
+`gene_biotype = source = "novel_protein_coding"`. They appear annotated in the
+DE tables, but R02's groups (mRNA: `gene_biotype == "protein_coding"`;
+lncRNA: `grepl("lnc")`; novel lncRNA: `source == "novel"`) do not take them,
+as before when they had no label. Reasons: the coding call is a FEELnc
+prediction, not an annotated ORF; these genes have no Entrez or KEGG mapping,
+so they would add nothing to the KEGG/TF steps that consume the mRNA lists;
+and the published mRNA counts are not inflated by unannotated loci. Putting
+them into the mRNA group is a one-line change if wanted.
 
 Sources: GffCompare v0.12.10 `gffcompare.cpp` (`reclass_XStrand`) and gclib
 `gff.cpp` (`getOvlData`, master branch), https://github.com/gpertea/gffcompare,
@@ -763,6 +786,8 @@ node x/y coordinates plus the visual style.
 | 14.20 | The circRNA reference was GRCr8.114 in 2023 and is GRCr8.115 on the re-run. One sentence, since both are GRCr8 | §13.2 |
 | 14.21 | **Figure 2A raw-input box**: long RNA paired-end, small RNA single-end; genome "GRCr8 / Ensembl release 115" (S. Urquiza, 2 Nov 2026) | new |
 | 14.22 | **IntaRNA lncRNA targets**: state that one transcript per DE lncRNA gene was used, the dominant isoform by mean Salmon TPM in the kept libraries of each time point. The published run used an arbitrary transcript per gene, so lncRNA-miRNA interactions and the ceRNA figures change on the re-run | §6.5 |
+| 14.23 | **Strand.** The text says "directional libraries"; the analysis ignores strand (§8.6). Add one sentence, e.g. "Reads were aligned and assembled without strand information." | §8.6 |
+| 14.24 | **Name the library preparation kit** (rRNA depletion and directional kit) from the provider's report; the reagent list stops at RNA isolation | §8.6 |
 
 ---
 

@@ -23,11 +23,11 @@ source(file.path(.here, "lib", "plotting.R"))
 .opt <- parse_args(OptionParser(
   option_list = list(
     make_option("--in-dir", type = "character", default = "results",
-                help = "pipeline results folder holding the stage 07, 10 and R01 outputs [default %default]"),
+                help = "pipeline results folder holding the stage 10 and R01 outputs [default %default]"),
     make_option("--out-dir", type = "character", default = NULL,
                 help = "output directory [default <in-dir>/R02_deseq2_mRNA_lncRNA]"),
-    make_option("--gtf", type = "character", default = NULL,
-                help = "merged annotated GTF [default <in-dir>/07_gffcompare/merged.annotated.gtf]"),
+    make_option("--tx2gene", type = "character", default = NULL,
+                help = "R01 transcript-to-gene table [default <in-dir>/R01_transcriptome_metadata/hisat2_6_24_tx2gene.csv]"),
     make_option("--salmon-dir", type = "character", default = NULL,
                 help = "Salmon output, one <sample_id>/quant.sf per sample [default <in-dir>/10_salmon_quant]"),
     make_option("--dpi", type = "integer", default = 600,
@@ -44,11 +44,12 @@ message("[R02] out-dir: ", out_dir)
 
 # --- inputs for this stage ---------------------------------------------------
 # Fixed paths under --in-dir; nothing is searched for, and a missing file stops
-# the stage. --gtf and --salmon-dir override the first two.
-#   07_gffcompare/merged.annotated.gtf
+# the stage. --tx2gene and --salmon-dir override the first two.
+#   R01_transcriptome_metadata/hisat2_6_24_tx2gene.csv
 #   10_salmon_quant/<sample_id>/quant.sf        (kept samples only)
 #   R01_transcriptome_metadata/hisat2_6_24_meta_ann.csv
 #   R01_transcriptome_metadata/hisat2_6_24_meta_novel_lncRNA.csv
+#   R01_transcriptome_metadata/hisat2_6_24_novel_genes.csv
 # plus the sample sheet metadata/longRNA_samples.tsv.
 in_file <- function(stage_dir, f) {
   p <- file.path(base_dir, stage_dir, f)
@@ -60,8 +61,8 @@ must_exist <- function(p) {
   normalizePath(p, winslash = "/")
 }
 
-.suz_gtf <- if (!is.null(.opt$gtf)) must_exist(.opt$gtf) else
-              in_file("07_gffcompare", "merged.annotated.gtf")
+r01_tx2gene <- if (!is.null(.opt$tx2gene)) must_exist(.opt$tx2gene) else
+                 in_file("R01_transcriptome_metadata", "hisat2_6_24_tx2gene.csv")
 .suz_salmon <- .opt$`salmon-dir` %||% file.path(base_dir, "10_salmon_quant")
 if (!dir.exists(.suz_salmon)) {
   stop("Salmon quantification directory not found: ", .suz_salmon,
@@ -71,8 +72,9 @@ if (!dir.exists(.suz_salmon)) {
 .suz_salmon <- normalizePath(.suz_salmon, winslash = "/")
 r01_meta_ann   <- in_file("R01_transcriptome_metadata", "hisat2_6_24_meta_ann.csv")
 r01_meta_novel <- in_file("R01_transcriptome_metadata", "hisat2_6_24_meta_novel_lncRNA.csv")
+r01_novel_genes <- in_file("R01_transcriptome_metadata", "hisat2_6_24_novel_genes.csv")
 sample_sheet   <- must_exist(file.path(suz_repo_root(), "metadata", "longRNA_samples.tsv"))
-message("[R02] gtf        : ", .suz_gtf)
+message("[R02] tx2gene    : ", r01_tx2gene)
 message("[R02] salmon-dir : ", .suz_salmon)
 message("[R02] sample sheet: ", sample_sheet)
 
@@ -120,8 +122,9 @@ build_sample_table <- function(sheet_path, salmon_dir) {
 }
 sample_info <- build_sample_table(sample_sheet, .suz_salmon)
 
-write_input_manifest(c(list(gtf = .suz_gtf, meta_ann = r01_meta_ann,
-                            meta_novel = r01_meta_novel, sample_sheet = sample_sheet),
+write_input_manifest(c(list(tx2gene = r01_tx2gene, meta_ann = r01_meta_ann,
+                            meta_novel = r01_meta_novel, novel_genes = r01_novel_genes,
+                            sample_sheet = sample_sheet),
                        as.list(sample_info$files)), out_dir)
 
 # The original used `base_dir` as the Salmon quant root; keep that meaning.
@@ -141,18 +144,38 @@ library(ggrepel)
 library(Mfuzz)
 library(Biobase)
 
-# 1. Generar tx2gene
+# Novel protein-coding genes from R01 (a novel gene with any FEELnc-coding
+# transcript). Labelled "novel_protein_coding" so they are annotated in the DE
+# tables but fall in none of the mRNA / lncRNA / novel-lncRNA groups, which use
+# gene_biotype == "protein_coding", grepl("lnc") and source == "novel" (as
+# before, when they had no label). OPEN_ISSUES §8.7.
+ann_novel_pc <- readr::read_csv(r01_novel_genes, show_col_types = FALSE) %>%
+  filter(gene_biotype == "protein_coding") %>%
+  transmute(gene_id, transcript_id = longest_tested_transcript, gene_name = gene_id,
+            gene_biotype = "novel_protein_coding",
+            transcript_biotype = "novel_protein_coding",
+            source = "novel_protein_coding")
 
-gtf_file <- .suz_gtf
+# 1. tx2gene: R01's transcript-to-gene table, one gene definition for every
+# block of this stage (B. Borges, 22 Dec 2026). Reference transcripts and novel
+# isoforms -> reference gene; novel genes -> their StringTie gene. Rows with
+# gene_source == "excluded" (class codes e, s, p, r and unstranded novel
+# transcripts; OPEN_ISSUES §8.5) are left out, so tximport drops them from the
+# gene-level counts. The original built this from the StringTie gene_id of the
+# merged GTF here, and from ref_gene_id further down.
 tx2gene_file <- file.path(out_dir, "tx2gene.tsv")
-
-if (!file.exists(tx2gene_file)) {
-  gtf_data <- rtracklayer::import(gtf_file)
-  gtf_df <- as.data.frame(gtf_data)
-  tx2gene <- gtf_df %>% filter(type == "transcript") %>% select(transcript_id, gene_id) %>% distinct()
-  tx2gene <- na.omit(tx2gene)
-  write_tsv(tx2gene, tx2gene_file)
-} 
+.r01_t2g <- readr::read_csv(r01_tx2gene, show_col_types = FALSE)
+.miss <- setdiff(c("transcript_id", "gene_id", "gene_source"), names(.r01_t2g))
+if (length(.miss)) stop("R01 tx2gene lacks column(s): ", paste(.miss, collapse = ", "),
+                        call. = FALSE)
+tx2gene <- .r01_t2g %>%
+  filter(gene_source != "excluded") %>%
+  dplyr::select(transcript_id, gene_id) %>% distinct()
+if (anyDuplicated(tx2gene$transcript_id))
+  stop("R01 tx2gene maps a transcript to more than one gene", call. = FALSE)
+message("[R02] tx2gene: ", nrow(tx2gene), " transcripts kept, ",
+        sum(.r01_t2g$gene_source == "excluded"), " excluded (not counted)")
+write_tsv(tx2gene, tx2gene_file)
 
 # 2. Metadata
 
@@ -306,7 +329,7 @@ time_labels <- as.character(pData(eset_std)$group)
 # También podrías usar sólo time si quieres: as.character(pData(eset_std)$time)
 
 pdf(file.path(output_dir, "Mfuzz_clusters_plot.pdf"), width = 10, height = 10)
-mfuzz.plot(eset_std,
+mfuzz.plot(eset_std, new.window = FALSE,
            cl = cl,
            mfrow = c(3, 2),
            time.labels = time_labels)
@@ -318,7 +341,7 @@ time_labels <- as.character(pData(eset_std)$group)
 # o si prefieres sólo tiempo:
 # time_labels <- as.character(pData(eset_std)$time)
 
-mfuzz.plot(eset_std,
+mfuzz.plot(eset_std, new.window = FALSE,
            cl = cl,
            mfrow = c(3, 2),
            time.labels = time_labels)
@@ -326,7 +349,7 @@ mfuzz.plot(eset_std,
 png(file.path(output_dir, "Mfuzz_clusters_plot.png"),
     width = 2000, height = 1600, res = 200)
 
-mfuzz.plot(eset_std,
+mfuzz.plot(eset_std, new.window = FALSE,
            cl = cl,
            mfrow = c(3, 2),
            time.labels = time_labels)
@@ -471,51 +494,10 @@ upset(updown_data,
       mainbar.y.label = "Number of genes (UP/DOWN)",
       sets.x.label = "UP/DOWN per time")
 
-# Partimos desde gtf_file (el mismo que ya usaste)
-gtf <- rtracklayer::import(gtf_file)
-gtf_df <- as.data.frame(gtf)
-
-# Nos quedamos solo con transcritos
-gtf_tx <- gtf_df %>% dplyr::filter(type == "transcript")
-
-colnames(gtf_tx)
-# [1] "seqnames"      "start"         "end"           "width"         "strand"       
-# [6] "source"        "type"          "score"         "phase"         "transcript_id"
-# [11] "gene_id"       "gene_name"     "xloc"          "ref_gene_id"   "cmp_ref"      
-# [16] "class_code"    "tss_id"        "exon_number"   "contained_in"  "cmp_ref_gene" 
-# [21] "ref_gene_name"
-
-# Construimos el mapa: si hay ref_gene_id → usarlo, si no, dejamos gene_id (MSTRG o ENSRNOG)
-gtf_map <- gtf_tx %>%
-  transmute(
-    transcript_id,
-    original_gene_id   = gene_id,
-    original_gene_name = gene_name,
-    ref_gene_id   = dplyr::na_if(ref_gene_id,   ""),
-    ref_gene_id   = ifelse(ref_gene_id %in% c("-", "."), NA, ref_gene_id),
-    ref_gene_name = dplyr::na_if(ref_gene_name, ""),
-    ref_gene_name = ifelse(ref_gene_name %in% c("-", "."), NA, ref_gene_name),
-    final_gene_id   = ifelse(!is.na(ref_gene_id), ref_gene_id, gene_id),
-    final_gene_name = ifelse(!is.na(ref_gene_name), ref_gene_name, gene_name)
-  )
-
-# Puedes mirar un resumen rápido:
-table(is.na(gtf_map$ref_gene_id))
-# FALSE = transcritos con match a Ensembl
-# TRUE  = transcritos realmente "novel"
-
-# tx2gene original (lo lees de tu archivo o usas el objeto si sigue en memoria)
-tx2gene <- readr::read_tsv(tx2gene_file, show_col_types = FALSE)
-
-# Corregimos gene_id usando el mapa del GTF
-tx2gene_fixed <- tx2gene %>%
-  left_join(gtf_map %>% dplyr::select(transcript_id, final_gene_id),
-            by = "transcript_id") %>%
-  mutate(
-    gene_id = ifelse(!is.na(final_gene_id), final_gene_id, gene_id)
-  ) %>%
-  dplyr::select(transcript_id, gene_id) %>%
-  dplyr::distinct()
+# The original corrected tx2gene here with ref_gene_id from the merged GTF.
+# R01's table already assigns reference and novel-isoform transcripts to the
+# reference gene, so the "fixed" table is the same table.
+tx2gene_fixed <- tx2gene
 
 # Guardar el tx2gene corregido
 tx2gene_fixed_file <- file.path(out_dir, "tx2gene_fixed.tsv")
@@ -541,7 +523,6 @@ library(UpSetR)
 
 # base_dir <- "C:/Users/sebau/OneDrive/Documentos/Tesis_Doc_SU-Z/Script_Analysis/salmon_quants_NE624/"
 
-gtf_file <- .suz_gtf
 output_dir <- file.path(out_dir, "DESeq2_Multifactorial_Results_fixed")
 if (!dir.exists(output_dir)) dir.create(output_dir)
 
@@ -716,7 +697,7 @@ ann_novel_clean <- ann_novel_raw %>%
     source            = "novel"
   )
 
-ann_merged <- bind_rows(ann_all_clean, ann_novel_clean) %>%
+ann_merged <- bind_rows(ann_all_clean, ann_novel_clean, ann_novel_pc) %>%
   distinct(gene_id, .keep_all = TRUE)
 
 cat("Genes en anotación unificada:", nrow(ann_merged), "\n")
@@ -975,7 +956,7 @@ write.csv(data.frame(gene_id = rownames(cl$membership),
 
 # === Graficar clusters ===
 png(file.path(output_dir, "Mfuzz_clusters_plot.png"), width = 1800, height = 1800, res = 200)
-mfuzz.plot(eset_std, cl = cl, mfrow = c(3, 2),
+mfuzz.plot(eset_std, new.window = FALSE, cl = cl, mfrow = c(3, 2),
            time.labels = colnames(expr_kinetic))  # usa nombres de columnas reales
 dev.off()
 
@@ -1162,7 +1143,9 @@ biotypes_to_plot <- c("mRNA", "lncRNA", "novel_lncRNA")
 for (cl_id in all_clusters) {
   for (bt in biotypes_to_plot) {
     top_genes <- get_top_genes(cl_id, bt, n = 10)
-    if (length(top_genes) == 0) next
+    # pheatmap cannot cluster a single row; a one-gene, row-scaled heatmap
+    # carries no information anyway
+    if (length(top_genes) < 2) next
     
     mat <- expr_mat[top_genes, , drop = FALSE]
     mat <- mat - rowMeans(mat)  # centrar por gen
@@ -1565,13 +1548,8 @@ make_gsea_faceted_plot(
 )
 
 ##Correlaciones
-# Para ver si los vectores siguen siendo enormes
-length(lnc_DE_ids)
-length(mrna_DE_ids)
-
-# Ver si la función vieja sigue viva
-ls(pattern = "correlate_sets")
-ls(pattern = "get_correlations_rcorr")
+# (interactive checks of lnc_DE_ids / mrna_DE_ids removed: they ran before
+# those objects are defined, further down, and stopped the stage)
 
 fast_cor_lnc_mrna <- function(lnc_ids, mrna_ids, expr_mat,
                               rho_cut = 0.8, p_cut = 0.05) {
@@ -2257,7 +2235,6 @@ library(UpSetR)
 
 # base_dir   <- "C:/Users/sebau/OneDrive/Documentos/Tesis_Doc_SU-Z/Script_Analysis/salmon_quants_NE624/"
 
-gtf_file   <- .suz_gtf
 output_dir <- file.path(out_dir, "DESeq2_Multifactorial_Results_fixed2")
 if (!dir.exists(output_dir)) dir.create(output_dir)
 
@@ -2449,7 +2426,7 @@ ann_novel_clean <- ann_novel_raw %>%
     source             = "novel"
   )
 
-ann_merged <- bind_rows(ann_all_clean, ann_novel_clean) %>%
+ann_merged <- bind_rows(ann_all_clean, ann_novel_clean, ann_novel_pc) %>%
   distinct(gene_id, .keep_all = TRUE)
 
 cat("Genes en anotación unificada:", nrow(ann_merged), "\n")
@@ -2551,7 +2528,7 @@ res_6_df <- res_6_df %>%
       TRUE ~ "NS"
     )
   ) %>%
-  select(
+  dplyr::select(
     gene_id, gene_name, gene_biotype, transcript_biotype, source,
     status,
     baseMean, log2FoldChange, lfcSE, stat, pvalue, padj,
@@ -2595,7 +2572,7 @@ res_24_df <- res_24_df %>%
       TRUE ~ "NS"
     )
   ) %>%
-  select(
+  dplyr::select(
     gene_id, gene_name, gene_biotype, transcript_biotype, source,
     status,
     baseMean, log2FoldChange, lfcSE, stat, pvalue, padj,

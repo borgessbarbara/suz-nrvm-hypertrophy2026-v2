@@ -981,6 +981,31 @@ from R01 (`ann_merged`): `gene_id`, `gene_name`, `gene_biotype`, `source`.
 Tested on a synthetic annotation: the DE tables keep their column order
 (`gene_name` 8th, `direction` 11th).
 
+
+**Changed — transcript-to-gene from R01 (B. Borges, 22 Dec 2026).** The
+original built `tx2gene` twice: from the StringTie `gene_id` of the merged GTF
+(first block, `DESeq2_Multifactorial_Results/`), then "fixed" with
+`ref_gene_id` from the same GTF (`_fixed/`, `_fixed2/`). `ref_gene_id` is set
+only on reference transcripts, so novel isoforms of known genes stayed in
+separate MSTRG genes. Every block now uses R01's `hisat2_6_24_tx2gene.csv`:
+reference transcripts and novel isoforms go to the reference gene, novel genes
+keep their StringTie gene, and `gene_source = excluded` rows (class codes e, s,
+p, r; unstranded novel transcripts) are left out, so tximport drops them. The
+`--gtf` option is replaced by `--tx2gene`; the merged GTF is no longer read.
+Novel protein-coding genes from R01's `_novel_genes.csv` are added to
+`ann_merged` as `novel_protein_coding`, outside the mRNA/lncRNA groups
+(OPEN_ISSUES §8.7). Gene counts and DE results change on the re-run.
+
+**Fixed — four places that stopped the stage in a headless run (22 Dec
+2026).** Found on the first end-to-end test past the KEGG step: (1)
+`mfuzz.plot()` opens an X11 window by default; the four calls now pass
+`new.window = FALSE` (the plots are unchanged). (2) The per-cluster heatmap
+loop now skips cluster/biotype sets with fewer than two genes, which
+`pheatmap` cannot cluster. (3) Two interactive leftovers printed
+`lnc_DE_ids` and `mrna_DE_ids` before they are defined; removed. (4)
+`org.Rn.eg.db`, loaded for GSEA, masks `dplyr::select`; the two later
+`select()` calls (`_fixed2` annotation) are qualified.
+
 ## R03 — `03_mirna_deseq2.R`
 
 **Original:** `archive/raw_scripts_original/R_scripts/miRNAs_6_24.R` (1,560

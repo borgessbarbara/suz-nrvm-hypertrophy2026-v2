@@ -329,9 +329,15 @@ R04 + R04b rebuild the count-matrix assembly, tool merge and export from
 intersection 46,302, CIRCexplorer-only 3,419, CIRIquant-only 23,739 — next to
 the observed ones. Since 22 Dec 2026 R04 reads the 12 kept libraries only,
 and the historical run's sample set is not documented, so a match is not
-expected; the comparison is informative only. Where both callers report a
-locus in a sample, R04 keeps the larger count — a reconstruction choice, not
-recovered from any script.
+expected; the comparison is informative only.
+
+**Fixed 22 Dec 2026 (B. Borges): the callers' counts are no longer mixed.**
+The reconstruction had kept, per locus and sample, the larger of the
+CIRCexplorer2 and CIRIquant counts — recovered from no script, and unsound,
+because the two callers count back-splice reads differently. The historical
+analysis ran DESeq2 per caller and merged the results, preferring the
+CIRCexplorer2 result where both exist (`03_tool_comparation.Rmd:91-98`). R04
+now writes one matrix per caller; R04b follows the historical structure.
 
 **Confidence: medium.** The FASTA export additionally depends on CIRI-AS
 sequences, which §7.3 puts in doubt.

@@ -3,10 +3,16 @@
 # R04 - circRNA annotation and CIRCexplorer/CIRIquant locus merge.
 #
 # Parses both callers for the kept long-RNA libraries, reconciles their
-# coordinate conventions, merges loci, and writes an UNFILTERED back-splice-
-# junction count matrix per time point plus a locus annotation table and the
-# sample table R04b builds its design from. No BSJ threshold is applied here;
-# R04b filters.
+# coordinate conventions, merges loci, and writes UNFILTERED back-splice-
+# junction count matrices - one per caller and time point, never mixed - plus a
+# locus annotation table and the sample table R04b builds its design from. No
+# BSJ threshold is applied here; R04b filters.
+#
+# The callers are kept apart because they count back-splice reads differently
+# (aligner, read handling; CIRIquant counts can be fractional), so one count
+# matrix must not take some samples' counts from one caller and the rest from
+# the other. As in the historical analysis (01_circexp3.Rmd, 02_ciriquant.Rmd),
+# R04b runs DESeq2 per caller and combines the results afterwards.
 #
 # Samples: the include_final_analysis == "yes" rows of the long-RNA sample
 # sheet (S. Urquiza, 2 Nov 2026). SQ3_ln, SQ4_ln, SQ5_ln and SQ6_ln are never
@@ -17,9 +23,10 @@
 #   <in-dir>/14_ciriquant/<s>/<s>.gtf
 #
 # Outputs (in --out-dir, default <in-dir>/R04_circRNA_annotation_merge):
-#   all_circrnas.csv                      locus annotation, both callers
-#   bsj_count_matrix_unfiltered_{6,24}.txt  circRNA_ID x sample label
-#   circRNA_sample_table.csv              label, sample_id and design columns
+#   all_circrnas.csv                        locus annotation, both callers
+#   bsj_count_matrix_unfiltered_circexplorer_{6,24}.txt  circRNA_ID x sample label
+#   bsj_count_matrix_unfiltered_ciriquant_{6,24}.txt     circRNA_ID x sample label
+#   circRNA_sample_table.csv                label, sample_id and design columns
 #
 # Usage:   Rscript scripts/R/04_circRNA_annotation_merge.R [--in-dir DIR] [--out-dir DIR]
 #          Rscript scripts/R/04_circRNA_annotation_merge.R --help
@@ -187,30 +194,37 @@ message("[R04] loci: intersection ", nrow(both), " | CIRCexplorer-only ",
         "  (historical run: 46302 / 3419 / 23739)")
 write_out(all_circ, out_dir, "all_circrnas.csv")
 
-# --- 4) UNFILTERED per-locus, per-sample BSJ counts ---------------------------
-# Where both callers report a locus in a sample, the larger count is kept
-# (reconstruction choice; see docs/OPEN_ISSUES.md §7.5). No threshold here.
-counts_long <- bind_rows(c3_long, cq_long) %>%
-  filter(!is.na(readNumber)) %>%
-  mutate(circRNA_ID = make_id(chr, Start, End)) %>%
-  group_by(circRNA_ID, sample_id) %>%
-  summarise(readNumber = max(readNumber), .groups = "drop")
+# --- 4) UNFILTERED per-locus, per-sample BSJ counts, one matrix per caller ----
+# Counts from the two callers are never combined. Within one caller, a locus
+# listed on more than one row for a sample (CIRCexplorer2 can report the same
+# back-splice junction against more than one annotated isoform) carries the
+# same reads, so the maximum is kept rather than the sum. No threshold here.
+caller_counts <- function(long) {
+  long %>%
+    filter(!is.na(readNumber)) %>%
+    mutate(circRNA_ID = make_id(chr, Start, End)) %>%
+    group_by(circRNA_ID, sample_id) %>%
+    summarise(readNumber = max(readNumber), .groups = "drop")
+}
+callers <- list(circexplorer = caller_counts(c3_long), ciriquant = caller_counts(cq_long))
 
-for (tp in c("6h", "24h")) {
-  sl <- samples %>% filter(time == tp) %>%
-    arrange(treatment != "Control", replicate)
-  mat <- counts_long %>%
-    filter(sample_id %in% sl$sample_id) %>%
-    left_join(sl %>% select(sample_id, label), by = "sample_id") %>%
-    select(circRNA_ID, label, readNumber) %>%
-    pivot_wider(names_from = label, values_from = readNumber, values_fill = 0) %>%
-    arrange(circRNA_ID)
-  # every kept sample of the time point gets a column, even with no calls
-  for (l in setdiff(sl$label, names(mat))) mat[[l]] <- 0
-  mat <- mat[, c("circRNA_ID", sl$label)]
-  fn <- paste0("bsj_count_matrix_unfiltered_", sub("h$", "", tp), ".txt")
-  readr::write_tsv(mat, file.path(out_dir, fn))
-  message("[out] ", fn, "  (", nrow(mat), " loci x ", ncol(mat) - 1, " samples)")
+for (caller in names(callers)) {
+  for (tp in c("6h", "24h")) {
+    sl <- samples %>% filter(time == tp) %>%
+      arrange(treatment != "Control", replicate)
+    mat <- callers[[caller]] %>%
+      filter(sample_id %in% sl$sample_id) %>%
+      left_join(sl %>% select(sample_id, label), by = "sample_id") %>%
+      select(circRNA_ID, label, readNumber) %>%
+      pivot_wider(names_from = label, values_from = readNumber, values_fill = 0) %>%
+      arrange(circRNA_ID)
+    # every kept sample of the time point gets a column, even with no calls
+    for (l in setdiff(sl$label, names(mat))) mat[[l]] <- 0
+    mat <- mat[, c("circRNA_ID", sl$label)]
+    fn <- paste0("bsj_count_matrix_unfiltered_", caller, "_", sub("h$", "", tp), ".txt")
+    readr::write_tsv(mat, file.path(out_dir, fn))
+    message("[out] ", fn, "  (", nrow(mat), " loci x ", ncol(mat) - 1, " samples)")
+  }
 }
 
 sample_table <- samples %>%
@@ -223,6 +237,8 @@ writeLines(c(
   "",
   paste0("Samples (include_final_analysis = yes): ", paste(samples$sample_id, collapse = ", ")),
   "No BSJ threshold is applied here; R04b filters.",
+  "One count matrix per caller and time point; the callers' counts are never",
+  "mixed. R04b runs DESeq2 per caller and combines the results.",
   "",
   paste0("Loci - intersection   : ", nrow(both),   "  (historical run 46302)"),
   paste0("Loci - CIRCexplorer   : ", nrow(only_3), "  (historical run 3419)"),

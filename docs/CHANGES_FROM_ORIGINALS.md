@@ -1083,6 +1083,18 @@ historical values without re-parsing every caller output.
   option the pipeline runner (`_run_r_analysis.sh`) already passed it, which
   it previously rejected; `--out-dir` defaults to
   `<in-dir>/R04_circRNA_annotation_merge`.
+- **One count matrix per caller, never mixed.** The reconstruction had built
+  one matrix per time point, taking for each locus and sample the larger of
+  the CIRCexplorer2 and CIRIquant counts. No original does that: the
+  historical analysis ran DESeq2 separately on each caller's counts
+  (`01_circexp3.Rmd`, `02_ciriquant.Rmd`) and merged the DE results
+  afterwards (`03_tool_comparation.Rmd:71-98`). Mixing is also unsound: the
+  callers count back-splice reads differently, so a row could switch between
+  measurements from sample to sample, and the per-sample maximum inflates
+  counts most where the callers disagree. R04 now writes
+  `bsj_count_matrix_unfiltered_{circexplorer,ciriquant}_{6,24}.txt`; R04b
+  runs DESeq2 per caller. Within one caller, a locus listed on more than one
+  row for a sample keeps the maximum (same reads), not the sum.
 - **New output `circRNA_sample_table.csv`:** matrix label (`c6_1` ...),
   sample_id, condition, treatment, time and replicate, built from the sheet,
   so R04b builds its design from the sheet rather than decoding labels.

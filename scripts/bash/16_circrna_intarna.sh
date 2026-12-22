@@ -10,30 +10,31 @@
 #
 # Usage:  bash scripts/bash/16_circrna_intarna.sh [--circ-fasta-dir DIR]
 #                [--mirna-fasta-dir DIR] [--out-dir DIR] [--threads N]
+# Env:    RESULTS_DIR, CIRC_FASTA_DIR, MIRNA_FASTA_DIR, OUT_DIR, THREADS
 #
-# Targets come from R04b, queries from R14.
+# Inputs (fixed paths, all checked before the first run):
+#   targets  $RESULTS_DIR/R04b_circRNA_de_temporal/circRNA_{UP,DOWN}_{6,24}h_all_records.fa
+#   queries  $RESULTS_DIR/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition/miRNAs_{UP,DOWN}_{6,24}hr.fa
 #
 # Next: Rscript scripts/R/20_circRNA_volcanoes.R
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-source "$SCRIPT_DIR/_activate_env.sh" env_intarna
 
-CIRC_FASTA_DIR="${CIRC_FASTA_DIR:-results/R04b_circRNA_de_temporal}"
-MIRNA_FASTA_DIR="${MIRNA_FASTA_DIR:-results/13_mirna_mrna_integration/miRNA_FASTA_by_condition}"
-OUT_DIR="${OUT_DIR:-results/16_intarna_circrna}"
+RES="${RESULTS_DIR:-results}"
+CIRC_FASTA_DIR="${CIRC_FASTA_DIR:-$RES/R04b_circRNA_de_temporal}"
+MIRNA_FASTA_DIR="${MIRNA_FASTA_DIR:-$RES/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition}"
+OUT_DIR="${OUT_DIR:-$RES/16_intarna_circrna}"
 THREADS="${THREADS:-1}"
-MANIFEST="${MANIFEST:-$REPO_ROOT/archive/final_package_v3_original/03_INTARNA_COMMANDS/IntaRNA_manifest.tsv}"
 
 usage() {
   cat <<'EOF'
 Usage: 16_circrna_intarna.sh [options]
 
-  --circ-fasta-dir DIR   circRNA target FASTAs  (default results/R04b_circRNA_de_temporal)
-  --mirna-fasta-dir DIR  miRNA query FASTAs     (default results/13_.../miRNA_FASTA_by_condition)
-  --out-dir DIR          default results/16_intarna_circrna
+  --circ-fasta-dir DIR   circRNA target FASTAs  (default $RESULTS_DIR/R04b_circRNA_de_temporal)
+  --mirna-fasta-dir DIR  miRNA query FASTAs     (default $RESULTS_DIR/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition)
+  --out-dir DIR          default $RESULTS_DIR/16_intarna_circrna
   --threads N            IntaRNA --threads (default 1; the originals did not set it)
 
 Runs the four circRNA-miRNA IntaRNA commands recorded in
@@ -52,7 +53,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-mkdir -p "$OUT_DIR"
+source "$SCRIPT_DIR/_activate_env.sh" env_intarna
 
 # state  circ_direction  mirna_direction
 runs=(
@@ -73,8 +74,9 @@ for spec in "${runs[@]}"; do
   hr="${state%h}"
   target="$CIRC_FASTA_DIR/circRNA_${cdir}_${state}_all_records.fa"
   query="$MIRNA_FASTA_DIR/miRNAs_${mdir}_${hr}hr.fa"
-  [ -f "$target" ] || { echo "[ERROR] missing target FASTA: $target" >&2; missing=1; }
-  [ -f "$query" ]  || { echo "[ERROR] missing query FASTA : $query"  >&2; missing=1; }
+  # -s: an empty FASTA (no DE circRNA or miRNA in that set) stops the run too
+  [ -s "$target" ] || { echo "[ERROR] missing or empty target FASTA: $target" >&2; missing=1; }
+  [ -s "$query" ]  || { echo "[ERROR] missing or empty query FASTA : $query"  >&2; missing=1; }
 done
 if [ "$missing" -ne 0 ]; then
   cat >&2 <<'EOF'
@@ -90,6 +92,8 @@ See metadata/external_inputs.tsv and docs/OPEN_ISSUES.md.
 EOF
   exit 1
 fi
+
+mkdir -p "$OUT_DIR"
 
 for spec in "${runs[@]}"; do
   read -r state cdir mdir <<<"$spec"
@@ -109,4 +113,4 @@ for spec in "${runs[@]}"; do
 done
 
 echo "[INFO] stage 16 complete -> $OUT_DIR"
-echo "[INFO] Downstream: R20 retains duplexes with MFE <= -20 kcal/mol."
+echo "[INFO] Downstream: R21 retains duplexes with MFE <= -20 kcal/mol."

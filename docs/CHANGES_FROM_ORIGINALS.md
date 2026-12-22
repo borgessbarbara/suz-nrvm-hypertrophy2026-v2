@@ -755,6 +755,21 @@ has just generated. Both are preserved in `archive/` and not reproduced.
 names. It depends on CIRI-AS sequences, so stage 15's coverage question gates
 it.
 
+**Changed 22 Dec 2026 (B. Borges):**
+
+- **Fixed input paths under `${RESULTS_DIR:-results}`:** targets from
+  `R04b_circRNA_de_temporal/`, queries from
+  `R14_mirna_mRNA_integration/miRNA_FASTA_by_condition/`. The old query
+  default, `results/13_mirna_mrna_integration/...`, is a folder no stage
+  writes. Output goes to `${RESULTS_DIR:-results}/16_intarna_circrna`.
+- **All eight FASTAs are checked before the first run, and an empty one stops
+  the run too** (an empty set would otherwise fail inside IntaRNA). The output
+  folder is created only after the check.
+- The closing message named R20 as the stage that applies MFE <= -20
+  kcal/mol; it is R21 (`energy_high <- -20`).
+- The unused `MANIFEST` variable (a path into `archive/`) is gone; `--help`
+  works without activating the environment.
+
 ---
 
 # Part 3 — the R stages, in run order

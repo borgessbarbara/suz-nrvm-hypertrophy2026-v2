@@ -325,9 +325,13 @@ standalone packages are both more faithful and smaller.
 ### 7.5 The circRNA reconstruction is unconfirmed
 
 R04 + R04b rebuild the count-matrix assembly, tool merge and export from
-`03_tool_comparation.Rmd`. They assert the recorded locus counts —
-intersection 46,302, CIRCexplorer-only 3,419, CIRIquant-only 23,739 — and warn
-rather than error on mismatch.
+`03_tool_comparation.Rmd`. R04 reports the recorded locus counts —
+intersection 46,302, CIRCexplorer-only 3,419, CIRIquant-only 23,739 — next to
+the observed ones. Since 22 Dec 2026 R04 reads the 12 kept libraries only,
+and the historical run's sample set is not documented, so a match is not
+expected; the comparison is informative only. Where both callers report a
+locus in a sample, R04 keeps the larger count — a reconstruction choice, not
+recovered from any script.
 
 **Confidence: medium.** The FASTA export additionally depends on CIRI-AS
 sequences, which §7.3 puts in doubt.

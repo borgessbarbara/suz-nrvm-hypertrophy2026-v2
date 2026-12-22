@@ -1066,8 +1066,34 @@ historical values without re-parsing every caller output.
 - merge key `c("chr","Start","End")` and the `software` tags
   `circexp3_and_ciriquant` / `circexp3` / `ciriquant`;
 - the recorded locus counts — intersection 46,302, CIRCexplorer-only 3,419,
-  CIRIquant-only 23,739 — asserted on every run, **warning not erroring** on
-  mismatch, so a divergent rerun says so immediately.
+  CIRIquant-only 23,739 — reported next to the observed ones on every run
+  (a warning until 22 Dec 2026; see below).
+
+**Changed 22 Dec 2026 (B. Borges), R04:**
+
+- **Kept libraries only.** R04 reads the sample sheet and parses only the
+  `include_final_analysis = yes` samples; SQ3_ln, SQ4_ln, SQ5_ln and SQ6_ln
+  are never read, so no locus in `all_circrnas.csv`, no count and no matrix
+  column comes from them. Every kept sample must have both its stage 13 and
+  its stage 14 file, or R04 stops before parsing (it used to skip a missing
+  sample silently).
+- **Fixed input paths:** `<in-dir>/13_circexplorer/<s>_circexplorer_results/
+  <s>_CIRCRNA_circularRNA_known.txt` and `<in-dir>/14_ciriquant/<s>/<s>.gtf`.
+  The fallback to CIRIquant's `.ciri` file is gone. R04 now has the `--in-dir`
+  option the pipeline runner (`_run_r_analysis.sh`) already passed it, which
+  it previously rejected; `--out-dir` defaults to
+  `<in-dir>/R04_circRNA_annotation_merge`.
+- **New output `circRNA_sample_table.csv`:** matrix label (`c6_1` ...),
+  sample_id, condition, treatment, time and replicate, built from the sheet,
+  so R04b builds its design from the sheet rather than decoding labels.
+  Every kept sample gets a matrix column even with no calls.
+- **CIRIquant `bsj` parsing anchored** to the attribute name, so `rnaser_bsj`
+  cannot be read instead; records with no count are dropped before the
+  per-sample maximum (which used to give `-Inf`).
+- The startup message no longer claims ComBat_seq is applied in R04b. The
+  recorded historical locus counts are reported for comparison, no longer as
+  a warning: the historical run's sample set is not documented, and with the
+  12 kept libraries they are not expected to match.
 
 **Changed:** R04b emits **raw** counts, not the normalised matrix the notebook
 writes, because the consumers want `raw_count_matrix_all_*`.

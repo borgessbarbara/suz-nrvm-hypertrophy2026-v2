@@ -933,6 +933,16 @@ and the Methods can name them. Full evidence in
 directories used this numbering, so the mapping is a strong inference rather
 than a document.
 
+**Fixed 22 Dec 2026 (B. Borges): `ann_small` is now defined.** R02 joined
+the DE results to `ann_small` (lines 1634-1638, 1741-1743, and the
+`res6_full`/`res24_full` tables that become `NE_vs_Ctrl_*_mRNA_DE.txt`), but
+nothing created it — the original (`Integrated_Bulk_v3_6_24h.R:1534`) used it
+from an interactive session — so a clean run stopped before writing the mRNA
+and lncRNA DE tables. It is now the gene-level annotation R02 already builds
+from R01 (`ann_merged`): `gene_id`, `gene_name`, `gene_biotype`, `source`.
+Tested on a synthetic annotation: the DE tables keep their column order
+(`gene_name` 8th, `direction` 11th).
+
 ## R03 — `03_mirna_deseq2.R`
 
 **Original:** `archive/raw_scripts_original/R_scripts/miRNAs_6_24.R` (1,560

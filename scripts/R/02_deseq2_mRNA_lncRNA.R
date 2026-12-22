@@ -1628,6 +1628,15 @@ fast_cor_lnc_mrna <- function(lnc_ids, mrna_ids, expr_mat,
 
 expr <- assay(vsd)
 
+# ann_small was never defined, here or in the original
+# (Integrated_Bulk_v3_6_24h.R:1534 used it from an interactive session). It is
+# the gene-level annotation built above from R01 (ann_merged): one row per
+# gene_id, with the three columns annotate_cor() renames and the DE tables
+# below carry (R14 reads them by name).
+ann_small <- ann_merged %>%
+  dplyr::select(gene_id, gene_name, gene_biotype, source) %>%
+  dplyr::distinct(gene_id, .keep_all = TRUE)
+
 # Tablas DE (ya las teníamos, pero repito por claridad)
 res6 <- as.data.frame(res_NE_vs_Ctrl_6h) %>%
   tibble::rownames_to_column("gene_id") %>%

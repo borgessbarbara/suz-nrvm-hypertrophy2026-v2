@@ -985,7 +985,10 @@ they had been written to and read from the working directory.
 hand and no script wrote them. R03 now writes them to
 `<out>/miRNA_lists_for_IntaRNA/` from the per-time-point DE tables (default) or
 the miRWalk export lists (`--mirna-list-source mirwalk_export`). IDs joined
-with `/` are split into single miRBase IDs. Both rules are compared with the
+with `/` are split into single miRBase IDs; each bare suffix gets the first
+name's prefix back (`rno-miR-103-1-5p/103-2-5p/107-5p` gives
+`rno-miR-103-2-5p` and `rno-miR-107-5p`, not `103-2-5p` and `107-5p`; fixed
+22 Dec 2026, `OPEN_ISSUES.md` §6.4). Both rules are compared with the
 miRNAs in the supplied miRWalk outputs in
 `miRNA_lists_vs_miRWalk_history.tsv`. `OPEN_ISSUES.md` §6.3.
 

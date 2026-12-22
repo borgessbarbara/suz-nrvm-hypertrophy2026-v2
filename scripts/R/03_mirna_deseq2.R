@@ -682,10 +682,26 @@ list_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_lists_for_IntaRNA"))
 list_source <- match.arg(.opt$`mirna-list-source`, c("per_timepoint", "mirwalk_export"))
 
 split_mirna_ids <- function(x) {
-  # miRge3.0 may join miRNAs that share a mature sequence with "/" (not
-  # verified on this dataset); R14 needs single miRBase IDs.
-  x <- trimws(unlist(strsplit(as.character(x), "/", fixed = TRUE)))
-  sort(unique(x[!is.na(x) & nzchar(x)]))
+  # miRge3.0 joins miRNAs that share a mature sequence with "/" and keeps the
+  # species/family prefix only on the first name: "rno-miR-103-1-5p/103-2-5p/
+  # 107-5p" is rno-miR-103-1-5p, rno-miR-103-2-5p and rno-miR-107-5p (the
+  # library's rat/annotation.Libs/rat_merges_miRBase.csv). R14 needs single
+  # miRBase IDs, so each bare suffix gets the first name's prefix back.
+  # OPEN_ISSUES 6.4.
+  expand_one <- function(id) {
+    parts <- trimws(strsplit(id, "/", fixed = TRUE)[[1]])
+    parts <- parts[nzchar(parts)]
+    if (length(parts) < 2) return(parts)
+    prefix <- regmatches(parts[1], regexpr("^[a-z]{3}-(miR|let)-", parts[1]))
+    bare <- !grepl("^[a-z]{3}-", parts[-1])
+    if (any(bare) && !length(prefix))
+      stop("[R03] cannot expand merged miRNA ID: ", id, call. = FALSE)
+    parts[-1][bare] <- paste0(prefix, parts[-1][bare])
+    parts
+  }
+  x <- as.character(x)
+  x <- x[!is.na(x) & nzchar(trimws(x))]
+  sort(unique(unlist(lapply(x, expand_one))))
 }
 
 mirna_sets <- list(

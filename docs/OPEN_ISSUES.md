@@ -583,16 +583,23 @@ absent. All 65 IDs are present in `data/external/mature.fa`.
 **After the first run:** read the comparison table. If neither rule contains
 the historical sets, ask S. Urquiza how the lists were made.
 
-### 6.4 Merged miRge3 IDs are split into bare suffixes — R03, not changed
+### 6.4 Merged miRge3 IDs were split into bare suffixes — CLOSED (fixed 22 Dec 2026)
 
 miRge3.0 joins miRNAs that share a mature sequence with `/`, keeping the prefix
 only on the first name: the rat library's `rat_merges_miRBase.csv` lists e.g.
-`rno-miR-103-1-5p/103-2-5p/107-5p` and `rno-miR-299a-3p/299b-3p`. R03's
-`split_mirna_ids()` splits on `/` without restoring the prefix, so it writes
-`103-2-5p` and `107-5p` to the IntaRNA lists. Since step 8, R14 stops on such
-an ID (no `mature.fa` sequence). Fix in R03: expand merged names with the
-library's merges table, or re-prefix the suffixes. Not changed (found while
-reviewing R14).
+`rno-miR-103-1-5p/103-2-5p/107-5p` and `rno-let-7a-1-3p/7c-2-3p`. R03's
+`split_mirna_ids()` split on `/` without restoring the prefix, so it wrote
+`103-2-5p` and `107-5p` to the IntaRNA lists, and R14 (which now stops on an
+ID with no `mature.fa` sequence) would have stopped.
+
+**Fixed (B. Borges, 22 Dec 2026):** each bare suffix gets the first name's
+`<species>-miR-` / `<species>-let-` prefix back; an ID that cannot be expanded
+stops R03. The rule reproduces all 15 `/` rows of `rat_merges_miRBase.csv`
+exactly, and all 31 expanded IDs are in `data/external/mature.fa`.
+
+**Not changed:** R03's DE tables (`DE_miRNA_*_NE*.txt`) keep the merged name as
+one `miRNA_id`. R14 joins those tables to the miRWalk tables by ID, so a merged
+DE miRNA matches no miRWalk row there (R21/R24 likely the same, unchecked).
 
 ## R16 — lncRNA volcanoes
 

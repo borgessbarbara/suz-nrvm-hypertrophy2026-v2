@@ -628,6 +628,33 @@ track `absfc_cutoff`, and are omitted entirely when it is 0.
 and their significant-lncRNA counts will drop, since a fold-change requirement
 now applies where none did.
 
+## R19 — lncRNA targets for IntaRNA
+
+### 6.5 Which isoform of a DE lncRNA goes to IntaRNA — CLOSED by decision
+
+DE is gene-level; IntaRNA needs one sequence per target. The original took
+whichever transcript R02's de-duplication of the annotation kept
+(`distinct(gene_id, .keep_all = TRUE)`), so the isoform was arbitrary. In the
+frozen R01 tables 163 of 835 novel lncRNA genes have more than one transcript,
+as do many annotated lncRNA genes.
+
+**Decision (B. Borges, 22 Dec 2026):** the dominant isoform, per gene and time
+point: the transcript with the highest mean Salmon TPM over that time point's
+six kept libraries (ties: the longer one). Chosen over all isoforms because R21
+keys lncRNA nodes by transcript ID (a multi-isoform gene would appear several
+times) and because the merged GTF carries unexpressed reference isoforms. No
+ceRNA study found tests an isoform rule; the choice rests on indirect evidence
+(one major transcript per gene in most conditions; ceRNA effects depend on
+target abundance; isoform-specific sponging of PVT1):
+Gonzàlez-Porta et al. 2013, doi:10.1186/gb-2013-14-7-r70; Denzler et al. 2014,
+doi:10.1016/j.molcel.2014.03.045; Denzler et al. 2016,
+doi:10.1016/j.molcel.2016.09.027; Conte et al. 2017,
+doi:10.1371/journal.pone.0171661; Boros et al. 2025,
+doi:10.1038/s41598-025-95787-0. Isoform-level TPM from short reads is
+uncertain for similar isoforms; `isoform_TPM_share` in the candidate table
+shows how dominant each choice is. Changes the IntaRNA targets relative to the
+published run (§14.22).
+
 ## R21-R25 — ceRNA networks and export
 
 ### 12.2 "No additional interaction tiers were used"
@@ -684,6 +711,7 @@ node x/y coordinates plus the visual style.
 | 14.19 | Say that circRNA DE uses the raw `readNumber` BSJ counts from CIRCexplorer2 `annotate`. `circ_quant` runs, so CIRCscore is computed, but nothing downstream uses it — a reader told the pipeline is CLEAR will look for it | §13.1 |
 | 14.20 | The circRNA reference was GRCr8.114 in 2023 and is GRCr8.115 on the re-run. One sentence, since both are GRCr8 | §13.2 |
 | 14.21 | **Figure 2A raw-input box**: long RNA paired-end, small RNA single-end; genome "GRCr8 / Ensembl release 115" (S. Urquiza, 2 Nov 2026) | new |
+| 14.22 | **IntaRNA lncRNA targets**: state that one transcript per DE lncRNA gene was used, the dominant isoform by mean Salmon TPM in the kept libraries of each time point. The published run used an arbitrary transcript per gene, so lncRNA-miRNA interactions and the ceRNA figures change on the re-run | §6.5 |
 
 ---
 

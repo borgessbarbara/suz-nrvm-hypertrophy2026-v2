@@ -1390,6 +1390,30 @@ published Figure S3C has all of them. The circRNA panel of S3C comes from R22.
 **Changed:** CLI and path handling. Writes the lncRNA target FASTAs bash 12
 reads, so it must run before it.
 
+Step 8 (B. Borges, 22 Dec 2026):
+
+- **Fixed input paths**, no search (the original searched four folders, then
+  recursively): R02's `DESeq2_Multifactorial_Results_fixed/` lncRNA DE tables,
+  `..._fixed2/` phase lists (`OPEN_ISSUES.md` §8.0), `tx2gene_fixed.tsv`;
+  stage 10 `quant.sf` of the kept libraries (from the sample sheet, by name);
+  stage 08 `merged_transcripts.fasta` (the original hard-coded the historical
+  `merged_annotated_rn8_CNE624_8_H.fa`). `--out-dir` defaults to
+  `<in-dir>/R19_intarna_lncRNA_candidates`, where bash 12 reads.
+- **Dominant isoform per gene and time point** instead of the transcript R02's
+  de-duplication happened to keep (`OPEN_ISSUES.md` §6.5). The candidate table
+  gains `n_isoforms`, `isoform_mean_TPM` and `isoform_TPM_share`; the phase
+  lists' `transcript_id` / `transcript_biotype` are no longer used, and
+  `lncRNA_gene_to_transcript_map_from_classes.csv` is no longer written.
+- **Novel lncRNAs were labelled "annotated".** They are listed in both
+  `*_lncRNA.csv` and `*_novel_lncRNA.csv`; the original set `source` from the
+  file name and kept the first (annotated) copy. `source` now comes from the
+  files' own column. Affected FASTA headers, candidate tables, summaries and the
+  PRIORITY table, not the sequences.
+- **No silent drops:** a DE lncRNA with no transcript, or a transcript with no
+  sequence, stops the run (the original excluded them with a message). The
+  regex fallback that searched whole FASTA headers was removed: exact ID only.
+- Removed a stray `colnames(lnc_de)`; help text said "R18".
+
 ## R20 — `20_circRNA_volcanoes.R`
 
 **Original:** `.../25_recreate_circRNA_volcanoes_with_all_NS.R`.

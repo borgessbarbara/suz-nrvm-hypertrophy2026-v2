@@ -355,6 +355,15 @@ and CIRCscore are produced, but differential expression uses the raw
 `readNumber` back-splice counts from `annotate`. CLEAR's distinguishing output
 is computed and then not used.
 
+**`run3.py` was never supplied (found 22 Dec 2026).** Upstream CLEAR has no
+`run3.py`, only `src/run.py`, so the original called a lab-local variant.
+**Decision (B. Borges, 22 Dec 2026):** stage 13 replaces it with an explicit
+HISAT2 step using `run.py`'s own HISAT2 arguments and outputs, with known
+splice sites taken from the GTF (the original passed the refFlat, from which
+none are extracted). What `run3.py` changed is unknown, so the stage 13 calls
+may differ from the historical ones; this is part of §7.5. Details:
+`CHANGES_FROM_ORIGINALS.md`, Stage 13.
+
 ### 13.2 The circRNA branch ran at GRCr8.114
 
 `CIRI_2_run_all_seba.sh:6` and `vis_run_ciri2_seba.sh:2` use

@@ -622,12 +622,44 @@ moved. With `REF_DIR` unset the paths are unchanged.
 **Originals:** `CIRCexp3_run_all_2023_SebaNECardio.sh`, `_2.sh`, `_3.sh`.
 
 **Changed:** three near-identical scripts consolidated into one sample-sheet
-loop over H1-H4, SQ1-SQ8 and SQ13-SQ16. `set -euo pipefail` added. **Each
-sample gets its own scratch directory** — the originals shared one `*.fq` glob
-and were unsafe to run concurrently.
+loop. `set -euo pipefail` added. **Each sample gets its own scratch
+directory** — the originals shared one `*.fq` glob and were unsafe to run
+concurrently.
 
-The commands themselves are kept verbatim: `CIRCexplorer2 parse`,
-`CIRCexplorer2 annotate`, and CLEAR's `run3.py` and `circ_quant.py`.
+**Changed 22 Dec 2026 (B. Borges):**
+
+- **Kept libraries only.** The loop runs over `LONGRNA_KEEP_IDS`
+  (`include_final_analysis = yes`), so SQ3_ln, SQ4_ln, SQ5_ln and SQ6_ln are
+  never processed. `--only` accepts kept samples only. FASTQ paths come from
+  the sample sheet (`fastq_path`, `FASTQ_DIR`), not `fastq_manifest.tsv`.
+- **Fixed inputs with defaults, all checked before the first sample:** genome
+  and GTF from `_references.sh`, refFlat and STAR index from stage 12b, the
+  HISAT2 index from stage 04 (`$RESULTS_DIR/04_hisat2_sam/hisat2_index`).
+  Outputs go under `${RESULTS_DIR:-results}/13_circexplorer`.
+- **`run3.py` replaced by an explicit HISAT2 step.** `run3.py` was a
+  lab-local file that was never supplied; upstream CLEAR has only
+  `src/run.py`, which also requires a TopHat-Fusion (bowtie1) index. The new
+  step uses the HISAT2 arguments of `run.py`'s `hisat_align()` verbatim
+  (`--no-softclip --score-min L,-16,0 --mp 7,7 --rfg 0,7 --rdg 0,7 --dta -k 1
+  --max-seeds 20`) and writes what `run.py` writes: a sorted, indexed
+  `align.bam` of the mapped records and an `unmapped.fq` of the unmapped ones
+  under their bare read names. What `run3.py` changed relative to `run.py`
+  is unknown.
+- **Known splice sites from the GTF.** `run.py` builds them with
+  `hisat2_extract_splice_sites.py` from its `-G` argument, documented as the
+  annotation GTF. The original call passed the refFlat there, from which that
+  script extracts no sites; the GTF is used now.
+- **fastp reads the `.gz` files directly** (same settings); the separate
+  decompression step is gone.
+- **`CIRCexplorer2 parse -b`** writes each sample's
+  `back_spliced_junction.bed` into its own result folder instead of the
+  working directory, where an earlier sample's file could be reused.
+- **`circ_quant`** is called as the console script CLEAR's `setup.py`
+  installs, with the original arguments (`-c -b -t -r -o`). `--clear-src` is
+  gone.
+
+`CIRCexplorer2 parse`, `CIRCexplorer2 annotate`, STAR and the fastp settings
+are otherwise as in the original.
 
 **Manuscript: the Methods are right, and an earlier version of this document
 was wrong to question them.** It said the Methods should "name what ran",

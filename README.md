@@ -144,8 +144,8 @@ what resolved, dependencies included, in `/opt/suz-env/envs/*.lock.yml` and
 `/opt/suz-env/R_packages.lock.tsv`; `metadata/software_tool_inventory.tsv`
 lists the pinned versions for the Methods.
 
-**CLEAR** (`run3.py`, `circ_quant.py`) has no conda package; the image builds
-it from source into `env_circrna` and sets `CLEAR_SRC`. CIRI2 and CIRI-AS come
+**CLEAR** has no conda package; the image builds it from source into
+`env_circrna` (stage 13 uses its `circ_quant` command). CIRI2 and CIRI-AS come
 from bioconda.
 
 Then confirm the repository is internally consistent. All of these run in
@@ -225,7 +225,7 @@ script's header. Nothing has a path baked in.
 | 11 | `11_mirge3_run.sh` | mirge | miRge3.0, rat miRBase, the 6 kept libraries per time point (`-dex` off); needs `SMALLRNA_FASTQ_DIR`, `MIRGE_LIB` |
 | 12 | `12_intarna_run.sh` | intarna | 4 lncRNA–miRNA duplex runs |
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
-| 13 | `13_circrna_circexplorer.sh` | circrna | CIRCexplorer2 + CLEAR |
+| 13 | `13_circrna_circexplorer.sh` | circrna | HISAT2 (CLEAR settings), STAR, CIRCexplorer2, CLEAR `circ_quant`; 12 kept samples |
 | 14 | `14_circrna_ciriquant.sh` | circrna | CIRIquant |
 | 15 | `15_circrna_ciri_as.sh` | circrna | BWA-MEM → CIRI2 → CIRI-AS |
 | 16 | `16_circrna_intarna.sh` | intarna | 4 circRNA–miRNA duplex runs |

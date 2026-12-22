@@ -18,7 +18,7 @@
 #
 # Usage:  bash scripts/bash/12b_circrna_references.sh [options]
 #         bash scripts/bash/12b_circrna_references.sh --help
-# Env:    GENOME_FASTA, GTF_FILE, STAR_INDEX, REFFLAT_OUT, BWA_INDEX, THREADS,
+# Env:    REF_DIR, GENOME_FASTA, GTF_FILE, STAR_INDEX, REFFLAT_OUT, BWA_INDEX, THREADS,
 #         ENSEMBL_RELEASE, STAR_LIMIT_RAM
 #
 # MEMORY: STAR genomeGenerate on a ~2.6 Gb genome needs roughly 32 GB of RAM.
@@ -30,12 +30,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
 source "$SCRIPT_DIR/_references.sh"
-STAR_INDEX="${STAR_INDEX:-$REPO_ROOT/references/STAR_GRCr8_${RELEASE}}"
-REFFLAT_OUT="${REFFLAT_OUT:-$REPO_ROOT/references/GRCr8.${RELEASE}.refflat.txt}"
-BWA_INDEX="${BWA_INDEX:-$REPO_ROOT/references/bwa_GRCr8/GRCr8}"
+STAR_INDEX="${STAR_INDEX:-$REF_DIR/STAR_GRCr8_${RELEASE}}"
+REFFLAT_OUT="${REFFLAT_OUT:-$REF_DIR/GRCr8.${RELEASE}.refflat.txt}"
+BWA_INDEX="${BWA_INDEX:-$REF_DIR/bwa_GRCr8/GRCr8}"
 THREADS="${THREADS:-8}"
 STAR_LIMIT_RAM="${STAR_LIMIT_RAM:-}"
 SJDB_GTF=0

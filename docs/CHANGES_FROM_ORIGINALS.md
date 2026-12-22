@@ -608,6 +608,15 @@ The 31 Jul 2026 addendum reintroduced circRNA as an independent module. The
 previous repository still described it as archived and "not included in the
 final 7-figure manuscript", which is no longer true.
 
+### Stage 12b — `12b_circrna_references.sh` — NEW
+
+No original exists; the stage builds the STAR index, refFlat, BWA index and
+`.fai` that the circRNA stages need (see `OPEN_ISSUES.md` §7.4). **Changed
+22 Dec 2026 (B. Borges):** the three outputs default under `$REF_DIR` (set
+by `_references.sh`, default `references/`) instead of a fixed
+`<repo>/references/`, so they follow the genome and GTF when `REF_DIR` is
+moved. With `REF_DIR` unset the paths are unchanged.
+
 ### Stage 13 — `13_circrna_circexplorer.sh`
 
 **Originals:** `CIRCexp3_run_all_2023_SebaNECardio.sh`, `_2.sh`, `_3.sh`.

@@ -339,10 +339,31 @@ analysis ran DESeq2 per caller and merged the results, preferring the
 CIRCexplorer2 result where both exist (`03_tool_comparation.Rmd:91-98`). R04
 now writes one matrix per caller; R04b follows the historical structure.
 
-**Confidence: medium.** The FASTA export additionally depends on CIRI-AS
-sequences, which §7.3 puts in doubt.
+**Decisions (B. Borges, 22 Dec 2026):**
+
+- **R04b design `~ condition`, unpaired.** The circRNAs come from the same 12
+  libraries R02 analyses unpaired, so the two stay comparable. miRNA (R03)
+  stays paired: separate libraries.
+- **IntaRNA target sequences from exon structure, never the genomic span.**
+  CIRI-AS writes exon structure, not sequences (its `<prefix>.list`, checked
+  against the bioconda 1.2 source). The sequence is spliced from the genome:
+  CIRI-AS cirexons where CIRI-AS reconstructed the whole circle, otherwise the
+  CIRCexplorer2 annotation; a circRNA with neither is left out and listed.
+  The span would include introns and create false miRNA sites.
+
+Not done, and worth knowing: a miRNA site spanning the back-splice junction
+itself is not represented, because each sequence is written linearly from the
+circle's start. Nothing in the received material says whether the historical
+FASTAs handled this.
+
+**Confidence: medium.** The structure now follows the documented historical
+analysis (per-caller DESeq2, CIRCexplorer2 result first), but the historical
+FASTAs' exact construction is unknown.
 
 **Needed:** confirmation that the reconstruction matches what was actually run.
+Also for a later step: R20 reruns DESeq2 on `raw_count_matrix_all_<tp>.txt`,
+whose rows come from two callers, so its size factors mix callers; R20 should
+use the R04b tables or the per-caller results instead.
 
 ### 13.1 "CIRCexplorer3" — CLOSED, the Methods were right
 

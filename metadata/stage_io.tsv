@@ -90,14 +90,14 @@ stage	direction	filename	note
 19	out	Candidates_lncRNA_24h_DOWN.fa
 19	out	lncRNA_DE_with_phase_and_transcriptID.csv
 19	out	PRIORITY_top25_lncRNAs_per_group_for_IntaRNA.csv
-04b	out	raw_count_matrix_all_6.txt	RECONSTRUCTED stage
-04b	out	raw_count_matrix_all_24.txt	RECONSTRUCTED stage
+04b	out	raw_count_matrix_all_6.txt	RECONSTRUCTED; filtered raw counts, each locus from the caller its DE result came from
+04b	out	raw_count_matrix_all_24.txt	RECONSTRUCTED; filtered raw counts, each locus from the caller its DE result came from
 04b	out	06_circRNA_sequences_de6_DE_complete_table.txt	RECONSTRUCTED stage
 04b	out	07_circRNA_sequences_de24_DE_complete_table.txt	RECONSTRUCTED stage
-04b	out	circRNA_UP_6h_all_records.fa	RECONSTRUCTED; needs CIRI-AS sequences
-04b	out	circRNA_DOWN_6h_all_records.fa	RECONSTRUCTED; needs CIRI-AS sequences
-04b	out	circRNA_UP_24h_all_records.fa	RECONSTRUCTED; needs CIRI-AS sequences
-04b	out	circRNA_DOWN_24h_all_records.fa	RECONSTRUCTED; needs CIRI-AS sequences
+04b	out	circRNA_UP_6h_all_records.fa	RECONSTRUCTED; spliced exon sequences (CIRI-AS, else CIRCexplorer2)
+04b	out	circRNA_DOWN_6h_all_records.fa	RECONSTRUCTED; spliced exon sequences (CIRI-AS, else CIRCexplorer2)
+04b	out	circRNA_UP_24h_all_records.fa	RECONSTRUCTED; spliced exon sequences (CIRI-AS, else CIRCexplorer2)
+04b	out	circRNA_DOWN_24h_all_records.fa	RECONSTRUCTED; spliced exon sequences (CIRI-AS, else CIRCexplorer2)
 04	out	all_circrnas.csv
 20	out	circRNA_full_DESeq2_results_6h_all_rows.csv
 20	out	circRNA_full_DESeq2_results_24h_all_rows.csv
@@ -169,7 +169,6 @@ bash09	out	lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt	historical alias 
 02	out	KEGG_6h_vs_24h_Shared_with_core_symbols.txt	into GSEA_results/
 02	out	KEGG_6h_vs_24h_Only6h_with_core_symbols.txt	into GSEA_results/
 02	out	KEGG_6h_vs_24h_Only24h_with_core_symbols.txt	into GSEA_results/
-04b	out	_LOCI_ONLY.tsv	fallback written when no CIRI-AS sequences are available
 04	out	bsj_count_matrix_unfiltered_circexplorer_6.txt	unfiltered, circexplorer counts only; R04b applies the BSJ rule
 04	out	bsj_count_matrix_unfiltered_circexplorer_24.txt	unfiltered, circexplorer counts only; R04b applies the BSJ rule
 04	out	bsj_count_matrix_unfiltered_ciriquant_6.txt	unfiltered, ciriquant counts only; R04b applies the BSJ rule
@@ -180,3 +179,12 @@ bash13	out	_CIRCRNA_circularRNA_known.txt	one per kept sample: 13_circexplorer/<
 bash14	out	.gtf	one per kept sample: 14_ciriquant/<sample_id>/<sample_id>.gtf (CIRIquant calls); read by R04
 bash15	out	.ASout	one per kept sample: 15_ciri_as/AS_results/<sample_id>.ASout* (CIRI-AS); read by R04b
 04	out	circRNA_sample_table.csv	label to sample_id and design columns for the kept samples; read by R04b
+04	out	circRNA_exons_circexplorer.tsv	CIRCexplorer2 exon structure per locus; R04b's sequence fallback
+04b	out	circRNA_DE_circexplorer_6h.txt	per-caller DESeq2 result
+04b	out	circRNA_DE_circexplorer_24h.txt	per-caller DESeq2 result
+04b	out	circRNA_DE_ciriquant_6h.txt	per-caller DESeq2 result
+04b	out	circRNA_DE_ciriquant_24h.txt	per-caller DESeq2 result
+04b	out	circRNA_UP_6h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
+04b	out	circRNA_UP_24h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
+04b	out	circRNA_DOWN_6h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
+04b	out	circRNA_DOWN_24h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA

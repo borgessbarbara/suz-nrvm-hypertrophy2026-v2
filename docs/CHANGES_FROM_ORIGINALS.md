@@ -1052,7 +1052,8 @@ recommendation rather than collapsing them, and the split is load-bearing:
 - **R04 is deterministic** — parse both callers, reconcile coordinates, merge
   loci, emit an **unfiltered** BSJ count matrix and a locus annotation table.
 - **R04b holds the contested parameters** as flags: `--bsj-min` (2),
-  `--replicates` (1,2,4), `--alpha` (0.05), `--lfc-cut` (0.5).
+  `--alpha` (0.05), `--lfc-cut` (0.5). (`--replicates` was removed on
+  22 Dec 2026: the samples now come from the sheet through R04.)
 
 The BSJ rule and the replicate set are decided (B. Borges, 14 Oct 2026;
 confirmed by S. Urquiza, 2 Nov 2026), but DE stays re-runnable under the
@@ -1109,6 +1110,51 @@ historical values without re-parsing every caller output.
 
 **Changed:** R04b emits **raw** counts, not the normalised matrix the notebook
 writes, because the consumers want `raw_count_matrix_all_*`.
+
+**Changed 22 Dec 2026 (B. Borges), R04b — rebuilt:**
+
+- **DESeq2 per caller.** For each time point R04b runs DESeq2 separately on
+  the CIRCexplorer2 and the CIRIquant counts (`circRNA_DE_<caller>_<tp>.txt`),
+  as `01_circexp3.Rmd` and `02_ciriquant.Rmd` did, then combines them with a
+  fixed priority: the CIRCexplorer2 result where it has a p value, otherwise
+  the CIRIquant result (`03_tool_comparation.Rmd:91-98`; column `de_source`).
+  The priority never depends on which p value is smaller.
+  `raw_count_matrix_all_<tp>.txt` holds, for each locus, the counts of the
+  caller its result came from. (The notebook's combined count table preferred
+  CIRIquant, `03_tool_comparation.Rmd:290-305`, and its `n24_*` columns fall
+  back to `c24_*` values by a copy-paste slip; neither is reproduced.)
+- **Design `~ condition`, unpaired** (NE vs Control), as R02 uses for the same
+  12 libraries (B. Borges, 22 Dec 2026; `OPEN_ISSUES.md` §7.5). The colData
+  comes from R04's `circRNA_sample_table.csv`, not from column names, and
+  `--replicates` is gone.
+- **CIRIquant's fractional counts are rounded**, not truncated, and the
+  number rounded is logged.
+- **Size factors:** DESeq2's default; when every locus has a zero in some
+  sample (common for back-splice counts) it cannot be computed, and DESeq2's
+  sparse-data estimator `poscounts` is used instead. The choice is logged
+  per caller and time point and written to `README_RECONSTRUCTION.txt`.
+- **IntaRNA target sequences from exon structure.** CIRI-AS 1.2 writes no
+  sequences: its `<prefix>.list` gives one row per cirexon (checked against
+  the bioconda package source). The previous R04b searched for a "seq"
+  column, did not read `<prefix>.list` at all, and so could never write the
+  FASTAs. Now each Up/Down circRNA's spliced sequence is taken from the
+  genome: CIRI-AS cirexons where CIRI-AS reconstructed the whole circle (first
+  exon at the circle's start, last at its end; the sample with the most
+  junction reads), otherwise the CIRCexplorer2 annotation (R04's new
+  `circRNA_exons_circexplorer.tsv`), reverse-complemented on the minus
+  strand. A circRNA with neither is left out of the FASTA and listed in
+  `circRNA_<dir>_<tp>_sequence_source.tsv`. The intronic genomic span is
+  never used. Decision: B. Borges, 22 Dec 2026.
+- **FASTA headers in the composite format R21 parses**
+  (`<tp>|<UP/DOWN>|<chr>_<start>_<end>|<chr>_<start>_<end>_<host>|<length>`),
+  checked with R21's own parser. The DE tables gain `strand`, `de_source`,
+  `regulations`, `circRNA_ID2`, `length`, `circRNA_id_AS`,
+  `sequence_source` and `source_sample`.
+- **Fixed inputs, all checked first:** R04's outputs, each kept sample's
+  `15_ciri_as/AS_results/<s>.ASout.list`, and the genome (`--genome-fasta`,
+  default `$GENOME_FASTA`, else the stage 00 assembly). R04b now accepts the
+  `--in-dir` the pipeline runner passes; `--out-dir` defaults to
+  `<in-dir>/R04b_circRNA_de_temporal`. The `_LOCI_ONLY.tsv` fallback is gone.
 
 **Changed:** `circRNA_sequences_de{6,24}_2.fa` are written by the notebook with
 `write.table(sep="\t", col.names=TRUE)` and read back with

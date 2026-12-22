@@ -27,6 +27,8 @@
 #   bsj_count_matrix_unfiltered_circexplorer_{6,24}.txt  circRNA_ID x sample label
 #   bsj_count_matrix_unfiltered_ciriquant_{6,24}.txt     circRNA_ID x sample label
 #   circRNA_sample_table.csv                label, sample_id and design columns
+#   circRNA_exons_circexplorer.tsv          exon structure per locus (BED12,
+#                                           1-based); R04b's sequence fallback
 #
 # Usage:   Rscript scripts/R/04_circRNA_annotation_merge.R [--in-dir DIR] [--out-dir DIR]
 #          Rscript scripts/R/04_circRNA_annotation_merge.R --help
@@ -129,6 +131,10 @@ read_circexplorer <- function(sample_id) {
   df %>%
     transmute(sample_id = sample_id,
               chr = as.character(chrom),
+              strand = as.character(strand),
+              bed_start = as.numeric(start),
+              exonSizes = as.character(exonSizes),
+              exonOffsets = as.character(exonOffsets),
               # BED start is 0-based; +1 gives the 1-based start CIRIquant
               # reports (03_tool_comparation.Rmd:16).
               Start = as.numeric(start) + 1,
@@ -226,6 +232,29 @@ for (caller in names(callers)) {
     message("[out] ", fn, "  (", nrow(mat), " loci x ", ncol(mat) - 1, " samples)")
   }
 }
+
+# --- 5) CIRCexplorer2 exon structure per locus ---------------------------------
+# BED12 blocks, converted to 1-based inclusive exon coordinates. Where a locus
+# appears with more than one structure (several annotated isoforms, or across
+# samples), the row with the most back-splice reads is kept.
+bed_exons <- function(bed_start, sizes, offsets) {
+  sz <- as.numeric(strsplit(sub(",$", "", sizes), ",")[[1]])
+  of <- as.numeric(strsplit(sub(",$", "", offsets), ",")[[1]])
+  c(exon_starts = paste(bed_start + of + 1, collapse = ","),
+    exon_ends   = paste(bed_start + of + sz, collapse = ","))
+}
+exons_c3 <- c3_long %>%
+  filter(!is.na(readNumber)) %>%
+  mutate(circRNA_ID = make_id(chr, Start, End)) %>%
+  arrange(circRNA_ID, desc(readNumber), sample_id) %>%
+  distinct(circRNA_ID, .keep_all = TRUE)
+ex <- t(mapply(bed_exons, exons_c3$bed_start, exons_c3$exonSizes, exons_c3$exonOffsets))
+exons_c3 <- exons_c3 %>%
+  transmute(circRNA_ID, chr, strand,
+            exon_starts = if (nrow(exons_c3)) ex[, "exon_starts"] else character(),
+            exon_ends   = if (nrow(exons_c3)) ex[, "exon_ends"]   else character(),
+            source_sample = sample_id, source_bsj_reads = readNumber)
+write_out_tsv(exons_c3, out_dir, "circRNA_exons_circexplorer.tsv")
 
 sample_table <- samples %>%
   arrange(factor(time, levels = c("6h", "24h")), treatment != "Control", replicate) %>%

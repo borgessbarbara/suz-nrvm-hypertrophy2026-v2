@@ -2,7 +2,20 @@
 # =============================================================================
 # R21 - Coherent ceRNA pairs and triplets; the input to the Figure 6 networks.
 #
-# Usage:   Rscript scripts/R/21_ceRNA_coherent_pairs_triplets.R [--in-dir DIR] [--out-dir DIR] [--dpi N]
+# Inputs (fixed paths; a missing one stops the run, except the three 6 h
+# miRNA-Up miRWalk tables, never supplied: OPEN_ISSUES 6.2):
+#   <in-dir>/12_intarna_interactions/Interact_Lnc{UP,DOWN}_mi{DOWN,UP}_{6h,24h}_modeM.csv   bash 12
+#   <in-dir>/16_intarna_circrna/Interact_circ{UP,DOWN}_mi{DOWN,UP}_{6h,24h}_all_modeM.csv   bash 16
+#   <in-dir>/R19_intarna_lncRNA_candidates/lncRNA_DE_with_phase_and_transcriptID.csv
+#   <in-dir>/R04b_circRNA_de_temporal/0{6,7}_circRNA_sequences_de{6,24}_DE_complete_table.txt
+#   <circ-phase-dir>/{early,sustained,late,reversal}_circRNA.csv   R13
+#   <in-dir>/R03_mirna_deseq2/miRNA_DE_per_timepoint/DE_miRNA_{Up,Down}_NE{6,24}.txt
+#   <in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed/NE_vs_Ctrl_{6h,24h}_mRNA_DE.txt
+#   <in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed2/{early,sustained,late}_mRNA.csv
+#   <external-dir>/miRWalk_miRNA_Targets_{3UTR,CDS,5UTR}_{UP,DOWN}{6,24}.csv
+#
+# Usage:   Rscript scripts/R/21_ceRNA_coherent_pairs_triplets.R [--in-dir DIR] [--external-dir DIR]
+#            [--circ-phase-dir DIR] [--out-dir DIR] [--dpi N]
 #          Rscript scripts/R/21_ceRNA_coherent_pairs_triplets.R --help
 #
 # Adapted from archive/final_package_v3_original/01_FINAL_FIGURE_AND_ANALYSIS_SCRIPTS/12_ceRNA_coherent_pairs_and_triplets_ALL_RECORDS_FINAL.R
@@ -20,15 +33,21 @@ source(file.path(.here, "lib", "plotting.R"))
 .opt <- parse_args(OptionParser(
   option_list = list(
     make_option("--in-dir", type = "character", default = "results",
-                help = "root directory searched for inputs [default %default]"),
-    make_option("--out-dir", type = "character", default = "results/R21_ceRNA_coherent_pairs",
-                help = "output directory [default %default]"),
+                help = "pipeline results folder [default %default]"),
+    make_option("--external-dir", type = "character", default = NULL,
+                help = "miRWalk tables [default $SUZ_EXTERNAL_DIR, else data/external]"),
+    make_option("--circ-phase-dir", type = "character", default = NULL,
+                help = "R13 output with the circRNA phase lists [default <in-dir>/R13_figure3C_circRNA_heatmap]"),
+    make_option("--out-dir", type = "character", default = NULL,
+                help = "output directory [default <in-dir>/R21_ceRNA_coherent_pairs]"),
     make_option("--dpi", type = "integer", default = 600,
                 help = "raster figure resolution [default %default]")),
-  description = "\nR20: Coherent ceRNA pairs and triplets, all records; feeds Figure 6B-F\nPorted from 12_ceRNA_coherent_pairs_and_triplets_ALL_RECORDS_FINAL.R."))
+  description = "\nR21: Coherent ceRNA pairs and triplets, all records; feeds Figure 6B-F\nPorted from 12_ceRNA_coherent_pairs_and_triplets_ALL_RECORDS_FINAL.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
-out_dir  <- ensure_out_dir(.opt$`out-dir`)
+ext_dir  <- normalizePath(.opt$`external-dir` %||% suz_external_dir(), winslash = "/", mustWork = FALSE)
+circ_phase_dir <- .opt$`circ-phase-dir` %||% file.path(base_dir, "R13_figure3C_circRNA_heatmap")
+out_dir  <- ensure_out_dir(.opt$`out-dir` %||% file.path(base_dir, "R21_ceRNA_coherent_pairs"))
 png_dpi  <- .opt$dpi
 dpi_png  <- .opt$dpi
 message("[R21] in-dir : ", base_dir)
@@ -52,27 +71,21 @@ energy_exploratory <- -10
 keep_only_moderate_or_better <- FALSE
 minimum_pair_energy <- energy_exploratory
 minimum_priority_energy <- energy_high
-prefer_circ_all_records <- TRUE
-interaction_files_manual <- NULL
 
-find_file <- function(filename, base = base_dir) {
-  hits <- list.files(base, recursive = TRUE, full.names = TRUE)
-  hits <- hits[basename(hits) == filename]
-  if (length(hits) == 0) stop("File not found: ", filename)
-  hits[1]
+need <- function(path, what) {
+  if (!file.exists(path)) stop("[R21] missing input (", what, "): ", path, call. = FALSE)
+  normalizePath(path, winslash = "/")
 }
 
-find_optional_file <- function(filename, base = base_dir) {
-  hits <- list.files(base, recursive = TRUE, full.names = TRUE)
-  hits <- hits[basename(hits) == filename]
-  if (length(hits) == 0) return(NA_character_)
-  hits[1]
+# The eight IntaRNA outputs, by fixed name (bash 12: lncRNA; bash 16: circRNA).
+interaction_paths <- function() {
+  runs <- tibble::tribble(~tp, ~nc, ~mi,
+    "6h", "UP", "DOWN", "6h", "DOWN", "UP", "24h", "UP", "DOWN", "24h", "DOWN", "UP")
+  c(file.path(base_dir, "12_intarna_interactions",
+              sprintf("Interact_Lnc%s_mi%s_%s_modeM.csv", runs$nc, runs$mi, runs$tp)),
+    file.path(base_dir, "16_intarna_circrna",
+              sprintf("Interact_circ%s_mi%s_%s_all_modeM.csv", runs$nc, runs$mi, runs$tp)))
 }
-
-find_all_interaction_files <- function(base = base_dir) {
-  select_interaction_files(base, manual = interaction_files_manual, prefer_all = prefer_circ_all_records)
-}
-
 
 read_delim_auto <- function(path) {
   first_line <- readLines(path, n = 1, warn = FALSE)
@@ -136,24 +149,6 @@ interaction_file_metadata <- function(paths) {
     )
 }
 
-select_interaction_files <- function(base = ".", manual = NULL, prefer_all = TRUE) {
-  paths <- if (is.null(manual)) {
-    list.files(base, recursive = TRUE, full.names = TRUE, pattern = "^Interact_.*\\.csv$")
-  } else {
-    file.path(base, manual)
-  }
-  paths <- paths[file.exists(paths)]
-  if (length(paths) == 0) return(character())
-  meta <- interaction_file_metadata(paths)
-  non_circ <- meta %>% filter(ncrna_type != "circRNA")
-  circ <- meta %>%
-    filter(ncrna_type == "circRNA") %>%
-    group_by(context_key) %>%
-    filter(if (prefer_all && any(all_records_mode)) all_records_mode else TRUE) %>%
-    ungroup()
-  bind_rows(non_circ, circ) %>% pull(path) %>% unique()
-}
-
 choose_col <- function(df, candidates, fallback = NULL) {
   hit <- candidates[candidates %in% names(df)][1]
   if (length(hit) == 0 || is.na(hit)) return(fallback)
@@ -193,20 +188,6 @@ canonical_direction <- function(x, logfc = NULL) {
     pos_fc ~ "UP",
     neg_fc ~ "DOWN",
     TRUE ~ NA_character_
-  )
-}
-
-infer_phase_two_timepoints <- function(logfc6, padj6, logfc24, padj24, alpha = 0.05, lfc_cut = 0) {
-  sig6 <- !is.na(padj6) & padj6 <= alpha & abs(logfc6) > lfc_cut
-  sig24 <- !is.na(padj24) & padj24 <= alpha & abs(logfc24) > lfc_cut
-  sign6 <- sign(logfc6)
-  sign24 <- sign(logfc24)
-  case_when(
-    sig6 & !sig24 ~ "Early",
-    !sig6 & sig24 ~ "Late",
-    sig6 & sig24 & sign6 == sign24 ~ "Sustained",
-    sig6 & sig24 & sign6 != sign24 ~ "Reversal",
-    TRUE ~ "Unassigned"
   )
 }
 
@@ -271,18 +252,22 @@ read_intarna_file <- function(path) {
 
 
 parse_lnc_intarna_id1 <- function(x) {
+  # R19 headers read "<transcript_id> | gene_id=... | timepoint=...". Whether
+  # IntaRNA keeps the whole header or only its first word as id1, the
+  # transcript ID is the first word; time point and direction come from the
+  # file name, gene, phase and source from R19's table.
   x <- as.character(x)
-  parts <- str_split_fixed(x, "\\|", 6)
+  tx <- na_if(sub("[[:space:]|].*$", "", str_trim(x)), "")
   tibble(
     id1_raw = x,
-    transcript_id_from_id1 = na_if(parts[,1], ""),
-    gene_id_from_id1 = na_if(parts[,2], ""),
-    phase_from_id1 = na_if(parts[,3], ""),
-    source_from_id1 = na_if(parts[,4], ""),
-    direction_from_id1 = str_to_upper(na_if(parts[,5], "")),
-    timepoint_from_id1 = na_if(parts[,6], ""),
-    tx_key_from_id1 = normalize_key(na_if(parts[,1], "")),
-    gene_key_from_id1 = normalize_key(na_if(parts[,2], ""))
+    transcript_id_from_id1 = tx,
+    gene_id_from_id1 = NA_character_,
+    phase_from_id1 = NA_character_,
+    source_from_id1 = NA_character_,
+    direction_from_id1 = NA_character_,
+    timepoint_from_id1 = NA_character_,
+    tx_key_from_id1 = normalize_key(tx),
+    gene_key_from_id1 = NA_character_
   )
 }
 
@@ -328,88 +313,35 @@ parse_circ_intarna_id1 <- function(x) {
 
 
 read_lnc_annotation_map <- function(base = ".") {
-  mapped_file <- find_optional_file("lncRNA_DE_with_phase_and_transcriptID.csv", base)
-  if (!is.na(mapped_file)) {
-    x <- read_csv(mapped_file, show_col_types = FALSE)
-    out <- x %>%
-      mutate(
-        gene_id = coalesce_chr(choose_vec(x, c("gene_id", "gene_name")), choose_vec(x, c("gene_name"))),
-        transcript_id = choose_vec(x, c("transcript_id")),
-        gene_name = choose_vec(x, c("gene_name")),
-        phase = str_to_title(choose_vec(x, c("phase"))),
-        timepoint = choose_vec(x, c("timepoint")),
-        direction = canonical_direction(choose_vec(x, c("direction")), choose_vec(x, c("log2FoldChange", "log2FC"))),
-        source = coalesce_chr(choose_vec(x, c("source")), rep("annotated", nrow(x))),
-        ncrna_type = "lncRNA",
-        ncrna_id_raw = coalesce_chr(transcript_id, gene_id),
-        ncrna_id_key = normalize_key(coalesce_chr(transcript_id, gene_id)),
-        gene_key = normalize_key(gene_id),
-        tx_key = normalize_key(transcript_id),
-        ncRNA_label = gene_id
-      ) %>%
-      select(ncrna_type, ncrna_id_raw, ncrna_id_key, gene_id, transcript_id, gene_name, source, phase, timepoint, direction, ncRNA_label, gene_key, tx_key) %>%
-      distinct(tx_key, timepoint, .keep_all = TRUE)
-    return(out)
-  }
-  phase_files <- tribble(
-    ~phase, ~source, ~file,
-    "Early", "annotated", find_optional_file("early_lncRNA.csv", base),
-    "Sustained", "annotated", find_optional_file("sustained_lncRNA.csv", base),
-    "Late", "annotated", find_optional_file("late_lncRNA.csv", base),
-    "Early", "novel", find_optional_file("early_novel_lncRNA.csv", base),
-    "Sustained", "novel", find_optional_file("sustained_novel_lncRNA.csv", base),
-    "Late", "novel", find_optional_file("late_novel_lncRNA.csv", base)
-  )
-  map_tbl <- pmap_dfr(phase_files, function(phase, source, file) {
-    if (is.na(file)) return(tibble())
-    z <- read_csv(file, show_col_types = FALSE)
-    tibble(
-      gene_id = choose_vec(z, c("gene_id", "gene_name")),
-      transcript_id = choose_vec(z, c("transcript_id")),
-      gene_name = choose_vec(z, c("gene_name")),
-      phase = phase,
-      source = source
-    )
-  }) %>% distinct()
-  de6_file <- find_optional_file("NE_vs_Ctrl_6h_lncRNA_DE.txt", base)
-  de24_file <- find_optional_file("NE_vs_Ctrl_24h_lncRNA_DE.txt", base)
-  de_tbl <- bind_rows(
-    if (!is.na(de6_file)) read_tsv(de6_file, show_col_types = FALSE) %>% mutate(timepoint = "6h") else tibble(),
-    if (!is.na(de24_file)) read_tsv(de24_file, show_col_types = FALSE) %>% mutate(timepoint = "24h") else tibble()
-  )
-  if (nrow(map_tbl) == 0 && nrow(de_tbl) == 0) {
-    return(tibble(ncrna_type=character(), ncrna_id_raw=character(), ncrna_id_key=character(), gene_id=character(), transcript_id=character(), gene_name=character(), source=character(), phase=character(), timepoint=character(), direction=character(), ncRNA_label=character(), gene_key=character(), tx_key=character()))
-  }
-  de_std <- de_tbl %>%
+  mapped_file <- need(file.path(base, "R19_intarna_lncRNA_candidates", "lncRNA_DE_with_phase_and_transcriptID.csv"),
+                      "R19 lncRNA table")
+  x <- read_csv(mapped_file, show_col_types = FALSE)
+  miss <- setdiff(c("gene_id", "transcript_id", "gene_name", "phase", "timepoint", "direction", "source"), names(x))
+  if (length(miss)) stop("[R21] ", mapped_file, " lacks column(s): ", paste(miss, collapse = ", "), call. = FALSE)
+  x %>%
     mutate(
-      gene_id = choose_vec(de_tbl, c("gene_id", "gene_name")),
-      transcript_id = choose_vec(de_tbl, c("transcript_id")),
-      gene_name = choose_vec(de_tbl, c("gene_name")),
-      direction = canonical_direction(choose_vec(de_tbl, c("direction")), choose_vec(de_tbl, c("log2FoldChange", "log2FC"))),
-      source = coalesce_chr(choose_vec(de_tbl, c("source")), rep("annotated", nrow(de_tbl)))
-    ) %>%
-    select(gene_id, transcript_id, gene_name, direction, source, timepoint)
-  out <- map_tbl %>%
-    left_join(de_std, by = c("gene_id", "transcript_id", "source")) %>%
-    mutate(
+      gene_id = as.character(gene_id),
+      transcript_id = as.character(transcript_id),
+      gene_name = as.character(gene_name),
+      phase = str_to_title(as.character(phase)),
+      timepoint = as.character(timepoint),
+      direction = canonical_direction(direction, choose_vec(x, c("log2FoldChange", "log2FC"))),
+      source = as.character(source),
       ncrna_type = "lncRNA",
       ncrna_id_raw = coalesce_chr(transcript_id, gene_id),
       ncrna_id_key = normalize_key(coalesce_chr(transcript_id, gene_id)),
       gene_key = normalize_key(gene_id),
       tx_key = normalize_key(transcript_id),
-      ncRNA_label = gene_id,
-      timepoint = coalesce_chr(timepoint, rep(NA_character_, n()))
+      ncRNA_label = gene_id
     ) %>%
     select(ncrna_type, ncrna_id_raw, ncrna_id_key, gene_id, transcript_id, gene_name, source, phase, timepoint, direction, ncRNA_label, gene_key, tx_key) %>%
     distinct(tx_key, timepoint, .keep_all = TRUE)
-  out
 }
 
 read_circ_annotation_map <- function(base = ".") {
-  de6_file <- find_optional_file("06_circRNA_sequences_de6_DE_complete_table.txt", base)
-  de24_file <- find_optional_file("07_circRNA_sequences_de24_DE_complete_table.txt", base)
-  if (is.na(de24_file)) de24_file <- find_optional_file("06_circRNA_sequences_de24_DE_complete_table.txt", base)
-  if (is.na(de6_file) && is.na(de24_file)) stop("Need at least one circRNA DE table.")
+  r04b <- file.path(base, "R04b_circRNA_de_temporal")
+  de6_file  <- need(file.path(r04b, "06_circRNA_sequences_de6_DE_complete_table.txt"),  "R04b circRNA DE")
+  de24_file <- need(file.path(r04b, "07_circRNA_sequences_de24_DE_complete_table.txt"), "R04b circRNA DE")
 
   read_circ_de <- function(path, tp) {
     if (is.na(path)) return(tibble())
@@ -467,17 +399,19 @@ read_circ_annotation_map <- function(base = ".") {
 
   variants <- bind_rows(read_circ_de(de6_file, "6h"), read_circ_de(de24_file, "24h"))
 
+  # R13's phase lists, from R04b's nominal status at both time points. An empty
+  # list is valid (header only).
   phase_files <- tribble(
     ~phase, ~file,
-    "Early", find_optional_file("early_circRNA.csv", base),
-    "Sustained", find_optional_file("sustained_circRNA.csv", base),
-    "Late", find_optional_file("late_circRNA.csv", base),
-    "Reversal", find_optional_file("reversal_circRNA.csv", base)
+    "Early", need(file.path(circ_phase_dir, "early_circRNA.csv"), "R13 circRNA phase list"),
+    "Sustained", need(file.path(circ_phase_dir, "sustained_circRNA.csv"), "R13 circRNA phase list"),
+    "Late", need(file.path(circ_phase_dir, "late_circRNA.csv"), "R13 circRNA phase list"),
+    "Reversal", need(file.path(circ_phase_dir, "reversal_circRNA.csv"), "R13 circRNA phase list")
   )
 
   phase_map <- pmap_dfr(phase_files, function(phase, file) {
-    if (is.na(file)) return(tibble())
-    z <- read_csv(file, show_col_types = FALSE)
+    z <- read_csv(file, show_col_types = FALSE, col_types = cols(.default = "c"))
+    if (!nrow(z)) return(tibble())
     circ_col <- choose_col(z, c("circ_id", "circRNA_ID", "circRNA_ID2"), names(z)[1])
     tibble(
       circ_locus = canonical_circ_locus(as.character(z[[circ_col]])),
@@ -486,25 +420,8 @@ read_circ_annotation_map <- function(base = ".") {
     )
   }) %>% filter(!is.na(circ_locus_key)) %>% distinct(circ_locus_key, .keep_all = TRUE)
 
-  if (nrow(phase_map) == 0) {
-    phase_base <- variants %>%
-      group_by(circ_locus_key, timepoint) %>%
-      summarise(
-        log2FC = suppressWarnings(as.numeric(first_non_na(log2FC, NA_character_))),
-        pval_like = suppressWarnings(as.numeric(first_non_na(pval_like, NA_character_))),
-        .groups = "drop"
-      ) %>%
-      pivot_wider(names_from = timepoint, values_from = c(log2FC, pval_like), names_sep = "_")
-    for (nm in c("log2FC_6h", "pval_like_6h", "log2FC_24h", "pval_like_24h")) {
-      if (!nm %in% names(phase_base)) phase_base[[nm]] <- NA_real_
-    }
-    phase_map <- phase_base %>%
-      mutate(phase = infer_phase_two_timepoints(log2FC_6h, pval_like_6h, log2FC_24h, pval_like_24h)) %>%
-      select(circ_locus_key, phase)
-  }
-
   variants %>%
-    left_join(phase_map, by = "circ_locus_key") %>%
+    left_join(phase_map %>% select(circ_locus_key, phase), by = "circ_locus_key") %>%
     group_by(timepoint, circ_locus, circ_locus_key) %>%
     summarise(
       n_annotated_variants = n_distinct(variant_id[!is.na(variant_id)]),
@@ -539,11 +456,11 @@ read_miRNA_de <- function(base = ".") {
     "DE_miRNA_Down_NE6.txt", "6h", "DOWN",
     "DE_miRNA_Up_NE24.txt", "24h", "UP",
     "DE_miRNA_Down_NE24.txt", "24h", "DOWN"
-  ) %>% mutate(path = map_chr(file, ~ find_optional_file(.x, base)))
+  ) %>% mutate(path = map_chr(file, ~ need(file.path(base, "R03_mirna_deseq2", "miRNA_DE_per_timepoint", .x), "R03 miRNA DE")))
   pmap_dfr(files, function(file, timepoint, direction, path) {
-    if (is.na(path)) return(tibble())
     x <- read_delim_auto(path)
-    mir_col <- choose_col(x, c("miRNA", "mirna", "miRNA_ID", "id", "gene", "Gene"), names(x)[1])
+    if (!"miRNA_id" %in% names(x)) stop("[R21] ", path, " lacks column miRNA_id", call. = FALSE)
+    mir_col <- "miRNA_id"
     lfc_col <- choose_col(x, c("log2FoldChange", "log2FC"))
     padj_col <- choose_col(x, c("padj", "FDR", "adj.P.Val", "qvalue"))
     p_col <- choose_col(x, c("pvalue", "PValue"))
@@ -560,11 +477,14 @@ read_miRNA_de <- function(base = ".") {
 }
 
 read_mRNA_map <- function(base = ".") {
-  de6_file <- find_file("NE_vs_Ctrl_6h_mRNA_DE.txt", base)
-  de24_file <- find_file("NE_vs_Ctrl_24h_mRNA_DE.txt", base)
-  early_file <- find_file("early_mRNA.csv", base)
-  sust_file <- find_file("sustained_mRNA.csv", base)
-  late_file <- find_file("late_mRNA.csv", base)
+  # DE tables from R02's _fixed copy, phase lists from its _fixed2 copy
+  # (B. Borges, 22 Dec 2026; OPEN_ISSUES 8.0).
+  r02 <- file.path(base, "R02_deseq2_mRNA_lncRNA")
+  de6_file   <- need(file.path(r02, "DESeq2_Multifactorial_Results_fixed", "NE_vs_Ctrl_6h_mRNA_DE.txt"),  "R02 mRNA DE")
+  de24_file  <- need(file.path(r02, "DESeq2_Multifactorial_Results_fixed", "NE_vs_Ctrl_24h_mRNA_DE.txt"), "R02 mRNA DE")
+  early_file <- need(file.path(r02, "DESeq2_Multifactorial_Results_fixed2", "early_mRNA.csv"),     "R02 phase list")
+  sust_file  <- need(file.path(r02, "DESeq2_Multifactorial_Results_fixed2", "sustained_mRNA.csv"), "R02 phase list")
+  late_file  <- need(file.path(r02, "DESeq2_Multifactorial_Results_fixed2", "late_mRNA.csv"),      "R02 phase list")
 
   phase_map <- bind_rows(
     read_csv(early_file, show_col_types = FALSE) %>% mutate(phase = "Early"),
@@ -602,16 +522,18 @@ read_mRNA_map <- function(base = ".") {
 }
 
 read_miRWalk_targets <- function(base = ".") {
-  # --in-dir first; data/external/ only for a file name not found there.
-  rx <- "^miRWalk_miRNA_Targets_.*\\.csv$"
-  files <- list.files(base, recursive = TRUE, full.names = TRUE, pattern = rx)
-  ext <- suz_external_dir()
-  if (!is.na(ext) && dir.exists(ext)) {
-    ext_files <- list.files(ext, full.names = TRUE, pattern = rx)
-    files <- c(files, ext_files[!basename(ext_files) %in% basename(files)])
-  }
-  if (length(files) == 0) return(tibble())
-  map_dfr(files, function(path) {
+  # Fixed file list in --external-dir; time point and miRNA direction set here,
+  # not parsed from the name. The three UP6 tables were never supplied
+  # (OPEN_ISSUES 6.2): logged and skipped; every other one must exist.
+  spec <- tidyr::expand_grid(region = c("3UTR", "CDS", "5UTR"), dir = c("UP", "DOWN"), tp = c("6", "24")) %>%
+    mutate(path = file.path(ext_dir, sprintf("miRWalk_miRNA_Targets_%s_%s%s.csv", region, dir, tp)),
+           known_gap = dir == "UP" & tp == "6")
+  gap <- spec %>% filter(known_gap, !file.exists(path))
+  if (nrow(gap)) message("[R21] miRWalk tables not supplied (OPEN_ISSUES 6.2), 6 h miRNA-Up triplets will find no targets: ",
+                         paste(basename(gap$path), collapse = ", "))
+  spec <- spec %>% filter(!(known_gap & !file.exists(path)))
+  for (f in spec$path) need(f, "miRWalk table")
+  pmap_dfr(spec, function(region, dir, tp, path, known_gap) {
     x <- read_delim_auto(path)
     fn <- basename(path)
     # miRWalk exports name these mirnaid and genesymbol
@@ -623,9 +545,9 @@ read_miRWalk_targets <- function(base = ".") {
       miRNA_key = normalize_mirna(x[[mir_col]]),
       gene_symbol = as.character(x[[gene_col]]),
       gene_key = normalize_key(x[[gene_col]]),
-      region = case_when(str_detect(fn, regex("3UTR", ignore_case = TRUE)) ~ "3UTR", str_detect(fn, regex("CDS", ignore_case = TRUE)) ~ "CDS", str_detect(fn, regex("5UTR", ignore_case = TRUE)) ~ "5UTR", TRUE ~ "Unknown"),
-      timepoint = case_when(str_detect(fn, regex("24", ignore_case = TRUE)) ~ "24h", str_detect(fn, regex("6", ignore_case = TRUE)) ~ "6h", TRUE ~ NA_character_),
-      miRNA_direction = case_when(str_detect(fn, regex("UP", ignore_case = TRUE)) ~ "UP", str_detect(fn, regex("DOWN", ignore_case = TRUE)) ~ "DOWN", TRUE ~ NA_character_),
+      region = region,
+      timepoint = paste0(tp, "h"),
+      miRNA_direction = dir,
       support_file = fn,
       target_score = suppressWarnings(as.numeric(if (!is.null(score_col)) x[[score_col]] else NA_real_))
     )
@@ -778,8 +700,7 @@ annotate_intarna_pairs <- function(intarna_tbl, lnc_map, circ_map) {
 }
 
 
-interaction_files <- find_all_interaction_files(base_dir)
-if (length(interaction_files) == 0) stop("No IntaRNA files found. Expected files matching Interact_*.csv")
+interaction_files <- vapply(interaction_paths(), need, character(1), what = "IntaRNA output")
 
 selected_file_meta <- interaction_file_metadata(interaction_files)
 write_csv(selected_file_meta, file.path(out_dir, "DEBUG_selected_IntaRNA_files.csv"))

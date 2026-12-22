@@ -1472,6 +1472,36 @@ literally true of the script. The tiers are retained because they produce audit
 output. Either soften the sentence or state that the tiers exist only as
 intermediate audit output.
 
+Step 9 (B. Borges, 22 Dec 2026):
+
+- **Fixed input paths**, no recursive search (the original listed every file
+  under `--in-dir` and took the first basename match, so the `_fixed` and
+  `_fixed2` copies of the mRNA phase lists were picked arbitrarily). Phase
+  lists from `_fixed2` (`OPEN_ISSUES.md` §8.0), DE tables from `_fixed`; the
+  eight IntaRNA outputs by name from `12_intarna_interactions/` and
+  `16_intarna_circrna/`; R19, R04b, R03 tables; R13's circRNA phase lists
+  (`--circ-phase-dir`, default `<in-dir>/R13_figure3C_circRNA_heatmap`); the
+  miRWalk tables from `--external-dir`. A missing input stops the run, except
+  the three UP6 miRWalk tables (§6.2), which are logged.
+- **Fallbacks removed:** the lncRNA map rebuilt from the phase files when R19's
+  table was missing (it carried the novel-labelled-"annotated" bug), and the
+  misnamed `06_circRNA_sequences_de24_...` file.
+- **circRNA phases from R13 only.** Without phase files, the original inferred
+  circRNA phases from `padj`, while circRNA DE is defined on the nominal p, so
+  nearly every locus would be "Unassigned"; that fallback is removed. The path
+  that reads phase files had never worked: joining them duplicated
+  `circ_locus` and the next `group_by()` failed. Fixed (join on the key and
+  phase only).
+- **lncRNA IntaRNA IDs:** the transcript ID is the first word of `id1`; time
+  point and direction come from the file name, the rest from R19's table. The
+  original split `id1` on `|`, which with R19's spaced headers would have set
+  the time point to `" timepoint=6h"` if IntaRNA keeps the full header.
+- miRNA DE read by its `miRNA_id` column (the original found it only as the
+  first column); miRWalk time point and direction set from a fixed file list,
+  not parsed from the name. `--out-dir` defaults to
+  `<in-dir>/R21_ceRNA_coherent_pairs`; help text said "R20".
+- Deferred to step 10: the two summary figures (bold, font, hard-coded dpi 400).
+
 ## R22 — `22_circRNA_cross_reference.R`
 
 **Original:**

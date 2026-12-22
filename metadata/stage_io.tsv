@@ -19,7 +19,6 @@ stage	direction	filename	note
 02	out	early_novel_lncRNA.csv
 02	out	sustained_novel_lncRNA.csv
 02	out	late_novel_lncRNA.csv
-02	out	reversal_circRNA.csv	temporal reversal class, read by R13 and R21
 02	out	cor_early_annotated.csv
 02	out	cor_late_annotated.csv
 02	out	cor_sustained_annotated.csv

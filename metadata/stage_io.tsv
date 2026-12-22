@@ -188,3 +188,4 @@ bash15	out	.ASout	one per kept sample: 15_ciri_as/AS_results/<sample_id>.ASout* 
 04b	out	circRNA_UP_24h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
 04b	out	circRNA_DOWN_6h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
 04b	out	circRNA_DOWN_24h_sequence_source.tsv	structure source per Up/Down circRNA; lists those left out of the FASTA
+14	out	miRNA_FASTA_match_summary.tsv	listed/matched/missing per miRNA list; in miRNA_FASTA_by_condition/

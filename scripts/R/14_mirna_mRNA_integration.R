@@ -2,7 +2,21 @@
 # =============================================================================
 # R14 - Figure 5B-C: miRNA-mRNA pathway maps. Also writes the miRNA FASTAs used by IntaRNA.
 #
-# Usage:   Rscript scripts/R/14_mirna_mRNA_integration.R [--in-dir DIR] [--out-dir DIR] [--dpi N]
+# Inputs (fixed paths; a missing one stops the run):
+#   <in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed/NE_vs_Ctrl_{6h,24h}_mRNA_DE.txt
+#   <in-dir>/R02_deseq2_mRNA_lncRNA/DESeq2_Multifactorial_Results_fixed2/{early,sustained,late}_mRNA.csv
+#   <in-dir>/R02_deseq2_mRNA_lncRNA/GSEA_results/KEGG_6h_vs_24h_{Only6h,Only24h,Shared}_long_format_SYMBOLS.txt
+#   <in-dir>/R03_mirna_deseq2/miRNA_DE_per_timepoint/DE_miRNA_{Up,Down}_NE{6,24}.txt
+#   <in-dir>/R03_mirna_deseq2/miRNA_lists_for_IntaRNA/miRNAs_{UP,DOWN}_{6,24}hr.txt
+#   <external-dir>/mature.fa, <external-dir>/miRWalk_miRNA_Targets_{3UTR,CDS,5UTR}_{UP,DOWN}{6,24}.csv
+#     (the three UP6 tables were never supplied: the 6 h miRNA-Up combination
+#      is skipped and logged; docs/OPEN_ISSUES.md 6.2)
+#
+# Outputs (in --out-dir, default <in-dir>/R14_mirna_mRNA_integration):
+#   Paper_miRNA_mRNA_AllCombos_Dotplots/   edges, miRNA ranks, dot plots
+#   miRNA_FASTA_by_condition/miRNAs_{UP,DOWN}_{6,24}hr.fa   IntaRNA queries (bash 12, 16)
+#
+# Usage:   Rscript scripts/R/14_mirna_mRNA_integration.R [--in-dir DIR] [--external-dir DIR] [--out-dir DIR] [--dpi N]
 #          Rscript scripts/R/14_mirna_mRNA_integration.R --help
 #
 # Adapted from archive/final_package_v3_original/01_FINAL_FIGURE_AND_ANALYSIS_SCRIPTS/script_miRNA_mRNA_6_24.R
@@ -20,31 +34,39 @@ source(file.path(.here, "lib", "plotting.R"))
 .opt <- parse_args(OptionParser(
   option_list = list(
     make_option("--in-dir", type = "character", default = "results",
-                help = "root directory searched for inputs [default %default]"),
-    make_option("--out-dir", type = "character", default = "results/R14_mirna_mRNA_integration",
-                help = "output directory [default %default]"),
+                help = "pipeline results folder holding the R02 and R03 outputs [default %default]"),
+    make_option("--external-dir", type = "character", default = NULL,
+                help = "supplied inputs: mature.fa and the miRWalk tables [default $SUZ_EXTERNAL_DIR, else data/external]"),
+    make_option("--out-dir", type = "character", default = NULL,
+                help = "output directory [default <in-dir>/R14_mirna_mRNA_integration]"),
     make_option("--dpi", type = "integer", default = 600,
                 help = "raster figure resolution [default %default]")),
-  description = "\nR13: Figure 5B-C: miRNA-mRNA curated pathway maps; also emits the miRNA FASTAs for IntaRNA\nPorted from script_miRNA_mRNA_6_24.R."))
+  description = "\nR14: Figure 5B-C: miRNA-mRNA curated pathway maps; also emits the miRNA FASTAs for IntaRNA\nPorted from script_miRNA_mRNA_6_24.R."))
 
 base_dir <- normalizePath(.opt$`in-dir`, winslash = "/", mustWork = FALSE)
-out_dir  <- ensure_out_dir(.opt$`out-dir`)
+ext_dir  <- normalizePath(.opt$`external-dir` %||% suz_external_dir(), winslash = "/", mustWork = FALSE)
+out_dir  <- ensure_out_dir(.opt$`out-dir` %||% file.path(base_dir, "R14_mirna_mRNA_integration"))
 .suz_out_root <- out_dir
 png_dpi  <- .opt$dpi
 dpi_png  <- .opt$dpi
-message("[R14] in-dir : ", base_dir)
-message("[R14] out-dir: ", out_dir)
+message("[R14] in-dir      : ", base_dir)
+message("[R14] external-dir: ", ext_dir)
+message("[R14] out-dir     : ", out_dir)
 
-# Every input resolves by basename: --in-dir first, then data/external/
-# (mature.fa and the miRWalk tables live there). See find_input() in lib/io.R.
-# in_file_opt() returns the bare basename when nothing is found, so the existing
-# file.exists() checks below still skip a missing combination instead of
-# stopping the stage.
-in_file     <- function(f) find_input(f, in_dir = base_dir, what = f)
-in_file_opt <- function(f) {
-  p <- find_input(f, in_dir = base_dir, optional = TRUE, what = f)
-  if (is.na(p)) f else p
+# Fixed input paths (no basename search). A missing input stops the run, except
+# the known gap: the three 6 h miRNA-Up miRWalk tables were never supplied
+# (docs/OPEN_ISSUES.md 6.2), so that one combination is skipped and logged.
+r02_de    <- file.path(base_dir, "R02_deseq2_mRNA_lncRNA", "DESeq2_Multifactorial_Results_fixed")
+r02_phase <- file.path(base_dir, "R02_deseq2_mRNA_lncRNA", "DESeq2_Multifactorial_Results_fixed2")
+r02_kegg  <- file.path(base_dir, "R02_deseq2_mRNA_lncRNA", "GSEA_results")
+r03_de    <- file.path(base_dir, "R03_mirna_deseq2", "miRNA_DE_per_timepoint")
+r03_lists <- file.path(base_dir, "R03_mirna_deseq2", "miRNA_lists_for_IntaRNA")
+
+need <- function(path, what) {
+  if (!file.exists(path)) stop("[R14] missing input (", what, "): ", path, call. = FALSE)
+  path
 }
+known_gap <- function(timepoint, mir_dir) timepoint == "6h" && mir_dir == "Up"
 
 suppressPackageStartupMessages({
   library(readr)
@@ -67,66 +89,47 @@ top_pathways_for_plot <- 18
 # Optional: restrict pathways to those exported from Fig5/6
 pathways_selected_for_TF <- NULL  # e.g. "Paper_Fig4_Fig5_FINAL_ONE_SCRIPT/pathways_selected_for_TF.csv"
 
-# Phase sets for mRNAs (optional; if absent, targets tagged as Unclassified)
-early_mrna_path <- in_file_opt("early_mRNA.csv")
-sust_mrna_path  <- in_file_opt("sustained_mRNA.csv")
-late_mrna_path  <- in_file_opt("late_mRNA.csv")
+# Phase sets for mRNAs: R02's _fixed2 copy (B. Borges, 22 Dec 2026; OPEN_ISSUES 8.0)
+early_mrna_path <- need(file.path(r02_phase, "early_mRNA.csv"),     "R02 phase list")
+sust_mrna_path  <- need(file.path(r02_phase, "sustained_mRNA.csv"), "R02 phase list")
+late_mrna_path  <- need(file.path(r02_phase, "late_mRNA.csv"),      "R02 phase list")
 
-# KEGG split (same used before)
-kegg_only6_path  <- in_file("KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt")
-kegg_only24_path <- in_file("KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt")
-kegg_shared_path <- in_file("KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt")
+# KEGG split
+kegg_only6_path  <- need(file.path(r02_kegg, "KEGG_6h_vs_24h_Only6h_long_format_SYMBOLS.txt"),  "R02 KEGG")
+kegg_only24_path <- need(file.path(r02_kegg, "KEGG_6h_vs_24h_Only24h_long_format_SYMBOLS.txt"), "R02 KEGG")
+kegg_shared_path <- need(file.path(r02_kegg, "KEGG_6h_vs_24h_Shared_long_format_SYMBOLS.txt"),  "R02 KEGG")
 
 # mRNA DE files
 mrna_de_paths <- list(
-  "6h"  = "NE_vs_Ctrl_6h_mRNA_DE.txt",
-  "24h" = "NE_vs_Ctrl_24h_mRNA_DE.txt"
+  "6h"  = need(file.path(r02_de, "NE_vs_Ctrl_6h_mRNA_DE.txt"),  "R02 mRNA DE"),
+  "24h" = need(file.path(r02_de, "NE_vs_Ctrl_24h_mRNA_DE.txt"), "R02 mRNA DE")
 )
 
-# miRNA DE files (you already provided 24h; add 6h when you have them)
+# miRNA DE files
 mirna_de_paths <- list(
   "24h" = list(
-    "Up"   = "DE_miRNA_Up_NE24.txt",
-    "Down" = "DE_miRNA_Down_NE24.txt"
+    "Up"   = need(file.path(r03_de, "DE_miRNA_Up_NE24.txt"),   "R03 miRNA DE"),
+    "Down" = need(file.path(r03_de, "DE_miRNA_Down_NE24.txt"), "R03 miRNA DE")
   ),
   "6h" = list(
-    "Up"   = "DE_miRNA_Up_NE6.txt",    # <-- update when available
-    "Down" = "DE_miRNA_Down_NE6.txt"   # <-- update when available
+    "Up"   = need(file.path(r03_de, "DE_miRNA_Up_NE6.txt"),    "R03 miRNA DE"),
+    "Down" = need(file.path(r03_de, "DE_miRNA_Down_NE6.txt"),  "R03 miRNA DE")
   )
 )
 
-# miRWalk target files per combo and region (fill missing when you have them)
-# Convention: each combo provides 3 paths: 3UTR, CDS, 5UTR
-mirwalk_targets <- list(
-  "24h" = list(
-    "Up" = list(
-      "3UTR" = "miRWalk_miRNA_Targets_3UTR_UP24.csv",
-      "CDS"  = "miRWalk_miRNA_Targets_CDS_UP24.csv",
-      "5UTR" = "miRWalk_miRNA_Targets_5UTR_UP24.csv"
-    ),
-    "Down" = list(
-      "3UTR" = "miRWalk_miRNA_Targets_3UTR_DOWN24.csv",  # <-- update when available
-      "CDS"  = "miRWalk_miRNA_Targets_CDS_DOWN24.csv",
-      "5UTR" = "miRWalk_miRNA_Targets_5UTR_DOWN24.csv"
-    )
-  ),
-  "6h" = list(
-    "Up" = list(
-      "3UTR" = "miRWalk_miRNA_Targets_3UTR_UP6.csv",      # <-- update when available
-      "CDS"  = "miRWalk_miRNA_Targets_CDS_UP6.csv",
-      "5UTR" = "miRWalk_miRNA_Targets_5UTR_UP6.csv"
-    ),
-    "Down" = list(
-      "3UTR" = "miRWalk_miRNA_Targets_3UTR_DOWN6.csv",    # <-- update when available
-      "CDS"  = "miRWalk_miRNA_Targets_CDS_DOWN6.csv",
-      "5UTR" = "miRWalk_miRNA_Targets_5UTR_DOWN6.csv"
-    )
-  )
-)
-
-mrna_de_paths   <- lapply(mrna_de_paths, in_file)
-mirna_de_paths  <- rapply(mirna_de_paths,  in_file_opt, how = "replace")
-mirwalk_targets <- rapply(mirwalk_targets, in_file_opt, how = "replace")
+# miRWalk target files per combo and region (3UTR, CDS, 5UTR), in --external-dir
+mirwalk_tag <- c("Up" = "UP", "Down" = "DOWN")
+mirwalk_targets <- list()
+for (.tp in c("24h", "6h")) {
+  for (.dir in c("Up", "Down")) {
+    paths <- setNames(file.path(ext_dir, sprintf("miRWalk_miRNA_Targets_%s_%s%s.csv",
+                                                 c("3UTR", "CDS", "5UTR"), mirwalk_tag[[.dir]],
+                                                 sub("h$", "", .tp))),
+                      c("3UTR", "CDS", "5UTR"))
+    if (!known_gap(.tp, .dir)) for (.r in names(paths)) need(paths[[.r]], "miRWalk table")
+    mirwalk_targets[[.tp]][[.dir]] <- as.list(paths)
+  }
+}
 
 detect_col <- function(nms, patterns) {
   hit <- which(str_detect(nms, regex(paste(patterns, collapse="|"), ignore_case = TRUE)))
@@ -185,14 +188,17 @@ read_mirwalk_region <- function(path, region_label) {
 }
 
 read_mrna_de <- function(path, alpha = 0.05) {
-  df <- suppressWarnings(read_tsv(path, show_col_types = FALSE, col_names = FALSE))
-  # heuristic for your format: last col direction, gene_name near col 8
+  # R02 writes these tables with a header; read the columns by name.
+  df <- read_tsv(path, show_col_types = FALSE)
+  cols <- c("log2FoldChange", "padj", "gene_name", "direction")
+  miss <- setdiff(cols, names(df))
+  if (length(miss)) stop("[R14] ", path, " lacks column(s): ", paste(miss, collapse = ", "), call. = FALSE)
   out <- df %>%
     transmute(
-      log2FC = suppressWarnings(as.numeric(X3)),
-      padj = suppressWarnings(as.numeric(X7)),
-      gene_name = as.character(X8),
-      direction = as.character(X11)
+      log2FC = suppressWarnings(as.numeric(log2FoldChange)),
+      padj = suppressWarnings(as.numeric(padj)),
+      gene_name = as.character(gene_name),
+      direction = as.character(direction)
     ) %>%
     mutate(
       gene_key = str_to_upper(str_trim(gene_name)),
@@ -282,7 +288,10 @@ run_combo <- function(timepoint, mir_dir) {
   tag <- paste0(timepoint, "_miRNA", mir_dir, "_mRNA", mr_dir)
   
   if (length(missing) > 0) {
-    message("SKIP ", tag, " (faltan archivos): ", paste(basename(missing), collapse = ", "))
+    if (!known_gap(timepoint, mir_dir))
+      stop("[R14] missing input(s) for ", tag, ": ", paste(missing, collapse = ", "), call. = FALSE)
+    message("[R14] SKIP ", tag, ": miRWalk tables not supplied (OPEN_ISSUES 6.2): ",
+            paste(basename(missing), collapse = ", "))
     return(NULL)
   }
   
@@ -389,23 +398,19 @@ if (nrow(all_edges) > 0) {
 }
 
 ####FASTA 4 miRNAs
-library(Biostrings)
-library(readr)
-library(dplyr)
-library(stringr)
+suppressPackageStartupMessages(library(Biostrings))
 
-# Files
-
-mirbase_fasta <- in_file("mature.fa")
+# Sequences from the supplied miRBase mature.fa. The miRge3 rat library
+# (stage 00) is annotated with miRBase v22; see docs/OPEN_ISSUES.md.
+mirbase_fasta <- need(file.path(ext_dir, "mature.fa"), "miRBase mature.fa")
 out_dir <- ensure_out_dir(file.path(.suz_out_root, "miRNA_FASTA_by_condition"))
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 input_files <- vapply(c(
   "miRNAs_UP_24hr.txt",
   "miRNAs_DOWN_24hr.txt",
   "miRNAs_UP_6hr.txt",
   "miRNAs_DOWN_6hr.txt"
-), in_file, character(1))
+), function(f) need(file.path(r03_lists, f), "R03 miRNA list"), character(1))
 
 # Read miRBase mature.fa
 fa <- readRNAStringSet(mirbase_fasta)
@@ -419,128 +424,51 @@ fa_tbl <- tibble(
 ) %>%
   filter(str_detect(miRNA, "^rno-"))
 
-cat("Rat mature miRNAs found in mature.fa:", nrow(fa_tbl), "\n")
+message("[R14] rat mature miRNAs in mature.fa: ", nrow(fa_tbl))
 
-# Function to process one txt file
+# One list -> one FASTA. Every listed ID must have a sequence: a listed miRNA
+# without one (including a non-rat or malformed ID) stops the run.
 process_mirna_file <- function(input_txt, fa_tbl, out_dir) {
-  
-  cat("\nProcessing:", input_txt, "\n")
-  
-  # Read one miRNA per line
-  mirna_list <- read_lines(input_txt)
-  
-  mirna_tbl <- tibble(miRNA = mirna_list) %>%
+
+  mirna_tbl <- tibble(miRNA = read_lines(input_txt)) %>%
     mutate(
       miRNA = str_trim(miRNA),
       miRNA = str_replace(miRNA, "^>", "")
     ) %>%
     filter(!is.na(miRNA), miRNA != "") %>%
     distinct()
-  
-  # Keep only rat IDs
-  mirna_tbl <- mirna_tbl %>%
-    filter(str_detect(miRNA, "^rno-"))
-  
-  # Match against mature.fa rat entries
+
   matched_tbl <- mirna_tbl %>%
     left_join(fa_tbl, by = "miRNA")
-  
-  found_tbl <- matched_tbl %>%
-    filter(!is.na(sequence))
-  
-  missing_tbl <- matched_tbl %>%
-    filter(is.na(sequence))
-  
-  # Base name for outputs
+
+  found_tbl   <- matched_tbl %>% filter(!is.na(sequence))
+  missing_tbl <- matched_tbl %>% filter(is.na(sequence))
+
   base_name <- tools::file_path_sans_ext(basename(input_txt))
-  
-  # Save missing table
   write_csv(missing_tbl, file.path(out_dir, paste0(base_name, "_not_found.csv")))
-  
-  # Save matched table
-  write_csv(found_tbl, file.path(out_dir, paste0(base_name, "_matched.csv")))
-  
-  # Save FASTA
+  write_csv(found_tbl,   file.path(out_dir, paste0(base_name, "_matched.csv")))
+
+  message("[R14] ", basename(input_txt), ": ", nrow(mirna_tbl), " listed, ",
+          nrow(found_tbl), " matched, ", nrow(missing_tbl), " missing")
+  if (nrow(missing_tbl) > 0)
+    stop("[R14] no mature.fa sequence for: ", paste(missing_tbl$miRNA, collapse = ", "),
+         " (", basename(input_txt), ")", call. = FALSE)
+
   if (nrow(found_tbl) > 0) {
     out_fa <- RNAStringSet(found_tbl$sequence)
     names(out_fa) <- found_tbl$miRNA
     writeXStringSet(out_fa, file.path(out_dir, paste0(base_name, ".fa")))
-    cat("Matched:", nrow(found_tbl), "\n")
-    cat("Missing:", nrow(missing_tbl), "\n")
-    cat("FASTA written:", file.path(out_dir, paste0(base_name, ".fa")), "\n")
   } else {
-    cat("No miRNAs matched for", input_txt, "\n")
+    message("[R14] ", basename(input_txt), " is empty: no FASTA written")
   }
+  tibble(list = basename(input_txt), listed = nrow(mirna_tbl),
+         matched = nrow(found_tbl), missing = nrow(missing_tbl))
 }
 
-# Run all 4 files
-for (f in input_files) {
-  process_mirna_file(f, fa_tbl, out_dir)
-}
+fasta_summary <- bind_rows(lapply(input_files, process_mirna_file, fa_tbl = fa_tbl, out_dir = out_dir))
+write_tsv(fasta_summary, file.path(out_dir, "miRNA_FASTA_match_summary.tsv"))
 
-cat("\nDone.\n")
-
-
-###FEELnc
-library(tidyverse)
-
-feelnc_file <- find_input(c("lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt",
-                            "lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt"),
-                          in_dir = base_dir, what = "FEELnc classifier output [stage 09]")
-mrna6_file  <- in_file("NE_vs_Ctrl_6h_mRNA_DE.txt")
-mrna24_file <- in_file("NE_vs_Ctrl_24h_mRNA_DE.txt")
-out_dir <- ensure_out_dir(file.path(.suz_out_root, "FEELnc_summary_panels"))
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-
-x <- read_tsv(feelnc_file, show_col_types = FALSE) %>%
-  filter(isBest == 1) %>%
-  distinct() %>%
-  mutate(
-    source = if_else(str_detect(lncRNA_gene, "^MSTRG"), "novel", "annotated"),
-    class_simple = case_when(
-      type == "intergenic" & location == "upstream" ~ "intergenic_upstream",
-      type == "intergenic" & location == "downstream" ~ "intergenic_downstream",
-      type == "intergenic" & subtype %in% c("divergent", "convergent", "same_strand", "unknow strand(s)") ~ paste0("intergenic_", subtype),
-      direction == "sense" & location == "exonic" ~ "sense_exonic",
-      direction == "sense" & location == "intronic" ~ "sense_intronic",
-      direction == "antisense" & location == "exonic" ~ "antisense_exonic",
-      direction == "antisense" & location == "intronic" ~ "antisense_intronic",
-      TRUE ~ paste(type, direction, location, sep = "_")
-    )
-  )
-
-class_counts <- x %>%
-  count(source, class_simple, sort = TRUE)
-
-write_tsv(class_counts, file.path(out_dir, "FEELnc_class_counts_best_only.tsv"))
-write_tsv(x, file.path(out_dir, "FEELnc_best_only_full.tsv"))
-
-p <- class_counts %>%
-  mutate(class_simple = forcats::fct_reorder(class_simple, n, .fun = sum, .desc = TRUE)) %>%
-  ggplot(aes(x = source, y = n, fill = class_simple)) +
-  geom_col(width = 0.72) +
-  labs(x = NULL, y = "# lncRNAs", fill = "FEELnc class") +
-  theme_bw(base_size = 12)
-
-ggsave(file.path(out_dir, "SuppFig3A_FEELnc_classification.png"), p, width = 7.2, height = 5.5, dpi = 300)
-ggsave(file.path(out_dir, "SuppFig3A_FEELnc_classification.pdf"), p, width = 7.2, height = 5.5)
-
-mrna_map <- bind_rows(
-  read_tsv(mrna6_file, show_col_types = FALSE) %>% select(gene_id, gene_name),
-  read_tsv(mrna24_file, show_col_types = FALSE) %>% select(gene_id, gene_name)
-) %>% distinct()
-
-candidate_lnc <- c(
-  "ENSRNOG00000090514", "MSTRG.8518", "MSTRG.3251", "MSTRG.17518",
-  "ENSRNOG00000071598", "ENSRNOG00000085965", "MSTRG.8263",
-  "ENSRNOG00000083943", "MSTRG.13291", "ENSRNOG00000090247",
-  "ENSRNOG00000073751"
-)
-
-cand_tbl <- x %>%
-  filter(lncRNA_gene %in% candidate_lnc) %>%
-  left_join(mrna_map, by = c("partnerRNA_gene" = "gene_id")) %>%
-  mutate(partner_label = coalesce(gene_name, partnerRNA_gene)) %>%
-  arrange(lncRNA_gene, distance, partner_label)
-
-write_tsv(cand_tbl, file.path(out_dir, "FEELnc_selected_module_candidates_best_context.tsv"))
+# The FEELnc / Supp Fig 3A block that followed here duplicated R08 (same
+# FEELnc table, same hard-coded candidate IDs) and was removed; see
+# docs/CHANGES_FROM_ORIGINALS.md.
+message("[R14] done")

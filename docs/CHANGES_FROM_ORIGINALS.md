@@ -1301,9 +1301,36 @@ compared against the manuscript figure.**
 **Original:** `.../script_miRNA_mRNA_6_24.R`.
 
 **Changed:** CLI and path handling; emits the miRNA FASTAs that bash 12 and 16
-consume. All inputs now go through `find_input()` (`in_file()`, or
-`in_file_opt()` where the original skipped a missing file); the FEELnc table is
-accepted under the stage 09 name or the historical one.
+consume.
+
+Step 8 (B. Borges, 22 Dec 2026):
+
+- **Fixed input paths**, no basename search: R02's
+  `DESeq2_Multifactorial_Results_fixed/` (mRNA DE), `..._fixed2/` (phase lists,
+  `OPEN_ISSUES.md` §8.0), `GSEA_results/` (KEGG); R03's
+  `miRNA_DE_per_timepoint/` and `miRNA_lists_for_IntaRNA/`; `mature.fa` and the
+  miRWalk tables from `--external-dir` (default `$SUZ_EXTERNAL_DIR`, else
+  `data/external/`). `--out-dir` defaults to `<in-dir>/R14_mirna_mRNA_integration`,
+  where bash 12 and 16 read the FASTAs.
+- **The mRNA DE table is read by column name** (`log2FoldChange`, `padj`,
+  `gene_name`, `direction`). The original read it headerless and took columns
+  X3, X7, X8 and X11; on R02's current table these are the same four columns,
+  but the header row was read as a data row.
+- **Missing inputs stop the run.** The original skipped any combination with a
+  missing file, and the phase lists were optional (targets became
+  "Unclassified"). The one exception is the known gap: the three 6 h miRNA-Up
+  miRWalk tables (§6.2), whose combination is skipped and logged.
+- **miRNA FASTAs:** each list reports listed/matched/missing counts (also in
+  `miRNA_FASTA_match_summary.tsv`), and a listed miRNA with no `mature.fa`
+  sequence stops the run. The original silently dropped non-`rno-` IDs and
+  unmatched ones (written only to `*_not_found.csv`).
+- **The FEELnc / Supp Fig 3A block was removed.** It duplicated R08 (same
+  FEELnc table, same `isBest` filter, the same 11 hard-coded candidate IDs);
+  R14's copy counted rows, R08 counts unique lncRNA genes. The hard-coded
+  `MSTRG.*` IDs stay in R08 for step 10.
+- Help text said "R13".
+- Deferred to step 10: Source Sans 3, no bold, Spanish axis labels, and the
+  hard-coded `dpi_png <- 600` that overrides `--dpi`.
 
 `data/external/` holds `mature.fa` and 9 of the 12 miRWalk files; the three
 6 h-Up files are missing, so that combination is skipped. The four

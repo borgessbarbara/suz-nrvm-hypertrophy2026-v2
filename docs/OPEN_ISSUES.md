@@ -206,6 +206,16 @@ output is not read downstream.
 records, 764 `rno`) arrived in `rev2reponrvmpaper`. The record count is
 consistent with miRBase 22.1, but the release is not recorded.
 
+**Checked 22 Dec 2026:** the miRge3.0 rat library that stage 00 downloads
+(SourceForge `miRge3_Lib/rat.tar.gz`, md5 `9c537e8c369cfcb2c33f9bed3b9af2c1`)
+is annotated with **miRBase v22** (`rat/annotation.Libs/rat_miRBase.gff3`
+header: `miRBase v22`, dated 2018-3-5, Rnor_6.0). Of its 752 mature names,
+751 are in `data/external/mature.fa`; the one missing is `rno-miR-3084d`
+(MIMAT0035745), which this `mature.fa` lacks. That fits `mature.fa` being a
+later release (22.1). R14 keeps `mature.fa` as the sequence source and stops if
+a listed miRNA has none. This does not show which release the authors' own
+miRge run used.
+
 **Still needed from S. Urquiza:** the miRBase release, or a check of the md5
 above against the official 22.1 `mature.fa`.
 
@@ -573,6 +583,17 @@ absent. All 65 IDs are present in `data/external/mature.fa`.
 **After the first run:** read the comparison table. If neither rule contains
 the historical sets, ask S. Urquiza how the lists were made.
 
+### 6.4 Merged miRge3 IDs are split into bare suffixes — R03, not changed
+
+miRge3.0 joins miRNAs that share a mature sequence with `/`, keeping the prefix
+only on the first name: the rat library's `rat_merges_miRBase.csv` lists e.g.
+`rno-miR-103-1-5p/103-2-5p/107-5p` and `rno-miR-299a-3p/299b-3p`. R03's
+`split_mirna_ids()` splits on `/` without restoring the prefix, so it writes
+`103-2-5p` and `107-5p` to the IntaRNA lists. Since step 8, R14 stops on such
+an ID (no `mature.fa` sequence). Fix in R03: expand merged names with the
+library's merges table, or re-prefix the suffixes. Not changed (found while
+reviewing R14).
+
 ## R16 — lncRNA volcanoes
 
 ### 12.1 padj alone, or padj plus |log2FC| ≥ 0.5?
@@ -690,7 +711,7 @@ the manuscript values recorded in `metadata/manuscript_checkpoints.tsv`.
 | 15.7 | **CLOSED.** All five environments solve as pinned (`mamba env create --dry-run`, 21 Dec 2026, after the version bump); the image build (15.8) is the full test |
 | 15.8 | **CLOSED 21 Dec 2026: the image builds.** First full build of the rocker-based `Dockerfile` (`linux/amd64`, 11.4 GB): R 4.6.2, Bioconductor 3.24, five conda environments, CLEAR, and every check in the build passes. The build found and fixed four problems: unsolvable environment files (Python RC pin; FEELnc; circrna perl/BioPerl/coreutils), missing setuptools for CLEAR, missing libuv/Tcl-Tk for R packages, and `set -u` aborting `conda activate`. See `CHANGES_FROM_ORIGINALS.md`, The container |
 | 15.9 | Base images are now pinned by tag (`rocker/r-ver:4.6.2`, `condaforge/miniforge3:26.9.4-2`), CRAN by date (`CRAN_DATE=2026-12-18`) and Bioconductor by release (3.24). CLEAR still follows `master`; the first build installed commit `64bc22d52d99466a044848992fd0d775a983d60c`. To freeze it, pass `--build-arg CLEAR_REF=64bc22d52d99466a044848992fd0d775a983d60c` or make it the default |
-| 15.10 | R08 finds the FEELnc table only under its historical name (`lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt`) and only directly in `--in-dir` (`08_feelnc_panels.R:45-53`). Stage 09 writes `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt`, so on a fresh run R08 stops. R14 now accepts both names. Not changed in R08 |
+| 15.10 | R08 finds the FEELnc table only under its historical name (`lncRNA_classes_CNE624_rn8_8_annotated_1kb_100kb.txt`) and only directly in `--in-dir` (`08_feelnc_panels.R:45-53`). Stage 09 writes `lncRNA_classes_CNE_6_24_HISAT2_1kb_100kb.txt`, so on a fresh run R08 stops. R14's duplicate FEELnc block was removed in step 8, so R08 is now the only reader. Not changed in R08 (step 10) |
 | 15.11 | `metadata/external_inputs.tsv` rows `rn8.yml` (NOT SUPPLIED) and `rat_primary_assembly_orderr8.fa` (VERIFY) are stale: stage 12b writes the CIRIquant config, and §3.1/3.3 moved the circRNA branch to the stage 00 assembly. Not changed |
 | 15.12 | R26 calls `is_valid_gene_label()`, which is defined neither in R26 nor in the original `MASTER_results_report_builder_v3_8_1.R`. R26 stops at `report_cross_layer()`. The checkpoint table is written before that point, so it is unaffected. Not changed |
 | 15.13 | **The image must be rebuilt and pushed** after the 21 Dec 2026 version bump (Salmon 2.14.0, gawk 5.4.2, ucsc-gtfToGenePred 502, samtools 1.25 and r-base 4.6.2 in `env_mirge`; host conda route removed). The environments solve; the full build and its checks have not yet run on the new pins |

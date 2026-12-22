@@ -1,117 +1,111 @@
 #!/usr/bin/env bash
 # Stage 12 - lncRNA-miRNA duplex prediction (IntaRNA).
 #
-# Four runs with --mode=M --outMode=C, pairing UP lncRNAs against DOWN miRNAs
-# and DOWN lncRNAs against UP miRNAs at each time point. The output names must
-# keep matching the Interact_*.csv glob that R21 reads.
+# Four runs, pairing UP lncRNAs against DOWN miRNAs and vice versa at each time
+# point, because a sponging relationship predicts opposite directions. All use
+# --mode=M --outMode=C. R21 later retains duplexes with MFE <= -20 kcal/mol.
 #
-# Requires R19 (lncRNA target FASTAs) and R14 (miRNA FASTAs) to have run.
+# The commands, inputs and output names are the four lncRNA-miRNA lines of
+# archive/final_package_v3_original/03_INTARNA_COMMANDS/IntaRNA_commands_as_used.sh
+# (also IntaRNA_manifest.tsv). The output names must not change: R21 globs
+# Interact_*.csv and parses the RNA type and directions out of them.
+#
+# Inputs (fixed paths, all checked before the first run):
+#   targets  $RESULTS_DIR/R19_intarna_lncRNA_candidates/Candidates_lncRNA_{6h,24h}_{UP,DOWN}.fa
+#   queries  $RESULTS_DIR/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition/miRNAs_{UP,DOWN}_{6,24}hr.fa
+#
+# Usage:  bash scripts/bash/12_intarna_run.sh [--lnc-fasta-dir DIR]
+#                [--mirna-fasta-dir DIR] [--out-dir DIR] [--threads N]
+# Env:    RESULTS_DIR, INTARNA_CANDIDATES_DIR, MIRNA_FASTA_DIR,
+#         INTARNA_OUTPUT, THREADS
+#
 # Runs in its own conda environment (env_intarna).
 #
-# Usage:  bash scripts/bash/12_intarna_run.sh
-# Env:    INTARNA_CANDIDATES_DIR, MIRNA_FASTA_DIR, INTARNA_OUTPUT
-#
-# Next: 13_circrna_circexplorer.sh
+# Next: 12b_circrna_references.sh
 
 set -euo pipefail
 
-# Source conda activation helper (uses separate env_intarna)
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/_activate_env.sh" env_intarna
 
-# Configuration (from environment or defaults)
-INTARNA_CANDIDATES_DIR="${INTARNA_CANDIDATES_DIR:-results/10_intarna_candidates}"  # output from R script 10
-MIRNA_FASTA_DIR="${MIRNA_FASTA_DIR:-results/11_mirge3_output}"  # miRge3.0 output (contains miRNA FASTA)
-INTARNA_OUTPUT="${INTARNA_OUTPUT:-results/12_intarna_interactions}"
+RES="${RESULTS_DIR:-results}"
+INTARNA_CANDIDATES_DIR="${INTARNA_CANDIDATES_DIR:-$RES/R19_intarna_lncRNA_candidates}"
+MIRNA_FASTA_DIR="${MIRNA_FASTA_DIR:-$RES/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition}"
+INTARNA_OUTPUT="${INTARNA_OUTPUT:-$RES/12_intarna_interactions}"
+THREADS="${THREADS:-1}"
 
-# Ensure output directory exists
-mkdir -p "$INTARNA_OUTPUT"
+usage() {
+  cat <<'EOF'
+Usage: 12_intarna_run.sh [options]
 
-echo "[INFO] IntaRNA Stage 12: lncRNA-miRNA Interaction Prediction"
-echo "[INFO] lncRNA candidates: $INTARNA_CANDIDATES_DIR"
-echo "[INFO] miRNA FASTA: $MIRNA_FASTA_DIR"
-echo "[INFO] Output directory: $INTARNA_OUTPUT"
-echo ""
+  --lnc-fasta-dir DIR    lncRNA target FASTAs (default $RESULTS_DIR/R19_intarna_lncRNA_candidates)
+  --mirna-fasta-dir DIR  miRNA query FASTAs   (default $RESULTS_DIR/R14_mirna_mRNA_integration/miRNA_FASTA_by_condition)
+  --out-dir DIR          default $RESULTS_DIR/12_intarna_interactions
+  --threads N            IntaRNA --threads (default 1; the originals did not set it)
 
-# Check if lncRNA candidates directory exists
-if [ ! -d "$INTARNA_CANDIDATES_DIR" ]; then
-  echo "[ERROR] lncRNA candidates directory not found: $INTARNA_CANDIDATES_DIR" >&2
-  echo "[ERROR] Ensure R script 10 (extract_lncRNA_for_intarna.R) was run successfully" >&2
-  exit 1
-fi
+Runs the four lncRNA-miRNA IntaRNA commands recorded in
+archive/final_package_v3_original/03_INTARNA_COMMANDS/IntaRNA_commands_as_used.sh.
+EOF
+}
 
-# Find all lncRNA FASTA candidate files
-# Expected naming pattern from R script: lncRNA_candidates_{timepoint}_{direction}.fa
-# Timepoints: 6h, 24h; Directions: UP, DOWN
-
-CANDIDATE_FILES=$(find "$INTARNA_CANDIDATES_DIR" -maxdepth 1 -name "*.fa" 2>/dev/null | sort)
-
-if [ -z "$CANDIDATE_FILES" ]; then
-  echo "[ERROR] No lncRNA candidate FASTA files found in $INTARNA_CANDIDATES_DIR" >&2
-  exit 1
-fi
-
-echo "[INFO] Found lncRNA candidate files:"
-echo "$CANDIDATE_FILES" | sed 's/^/  /'
-echo ""
-
-# Process each lncRNA candidate file
-# For each lncRNA set, find corresponding miRNA FASTA files
-# (from miRge3.0 output: miRNAs_UP_*.fa, miRNAs_DOWN_*.fa)
-
-for lncrna_file in $CANDIDATE_FILES; do
-  lncrna_basename=$(basename "$lncrna_file" .fa)
-
-  # Extract timepoint and direction from filename
-  # Expected: lncRNA_candidates_6h_UP.fa → timepoint=6h, direction=UP
-  if [[ "$lncrna_basename" =~ ([0-9]+h)_([A-Z]+) ]]; then
-    timepoint="${BASH_REMATCH[1]}"
-    lncrna_direction="${BASH_REMATCH[2]}"
-  else
-    echo "[WARNING] Could not parse timepoint/direction from: $lncrna_basename"
-    continue
-  fi
-
-  # For ceRNA logic: lncRNA UP pairs with miRNA DOWN, lncRNA DOWN pairs with miRNA UP
-  if [ "$lncrna_direction" = "UP" ]; then
-    mirna_direction="DOWN"
-  else
-    mirna_direction="UP"
-  fi
-
-  # Find corresponding miRNA FASTA file(s)
-  # Try multiple naming patterns that might come from miRge3.0 output
-  mirna_files=""
-  for pattern in "miRNAs_${mirna_direction}_${timepoint}*.fa" "miRNAs_${mirna_direction}_${timepoint}*.fasta"; do
-    matches=$(find "$MIRNA_FASTA_DIR" -maxdepth 1 -name "$pattern" 2>/dev/null | head -1)
-    if [ -n "$matches" ]; then
-      mirna_files="$matches"
-      break
-    fi
-  done
-
-  if [ -z "$mirna_files" ]; then
-    echo "[WARNING] No miRNA FASTA found for timepoint=$timepoint direction=$mirna_direction"
-    echo "[WARNING] Skipping IntaRNA for: $lncrna_basename"
-    continue
-  fi
-
-  mirna_basename=$(basename "$mirna_files" .fa)
-  output_name="Interact_${lncrna_basename}_${mirna_basename}"
-
-  echo "[INFO] Running IntaRNA: lncRNA=$lncrna_basename vs miRNA=$mirna_basename"
-
-  # Run IntaRNA with mode M (mfold-based)
-  IntaRNA \
-    --mode=M \
-    -t "$lncrna_file" \
-    -q "$mirna_files" \
-    --outMode=C \
-    --out "$INTARNA_OUTPUT/${output_name}.csv"
-
-  echo "[INFO]   Output: $INTARNA_OUTPUT/${output_name}.csv"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --lnc-fasta-dir)   INTARNA_CANDIDATES_DIR="$2"; shift 2 ;;
+    --mirna-fasta-dir) MIRNA_FASTA_DIR="$2";        shift 2 ;;
+    --out-dir)         INTARNA_OUTPUT="$2";         shift 2 ;;
+    --threads)         THREADS="$2";                shift 2 ;;
+    --help|-h)         usage; exit 0 ;;
+    *) echo "[ERROR] unknown argument: $1" >&2; usage >&2; exit 1 ;;
+  esac
 done
 
-echo "[INFO] IntaRNA Stage 12 complete"
-echo "[INFO] Interaction predictions saved to: $INTARNA_OUTPUT"
-echo "[INFO] Next: R script 11 (ceRNA_coherent_pairs.R) integrates IntaRNA results with DESeq2"
+source "$SCRIPT_DIR/_activate_env.sh" env_intarna
+
+# state  lnc_direction  mirna_direction
+runs=(
+  "6h   UP   DOWN"
+  "6h   DOWN UP"
+  "24h  UP   DOWN"
+  "24h  DOWN UP"
+)
+
+echo "[INFO] IntaRNA stage 12 (lncRNA-miRNA)"
+echo "[INFO]   lncRNA FASTAs : $INTARNA_CANDIDATES_DIR"
+echo "[INFO]   miRNA FASTAs  : $MIRNA_FASTA_DIR"
+echo "[INFO]   output        : $INTARNA_OUTPUT"
+
+missing=0
+for spec in "${runs[@]}"; do
+  read -r state ldir mdir <<<"$spec"
+  hr="${state%h}"
+  target="$INTARNA_CANDIDATES_DIR/Candidates_lncRNA_${state}_${ldir}.fa"
+  query="$MIRNA_FASTA_DIR/miRNAs_${mdir}_${hr}hr.fa"
+  # -s: an empty FASTA (no DE lncRNA or miRNA in that set) stops the run too
+  [ -s "$target" ] || { echo "[ERROR] missing or empty target FASTA: $target" >&2; missing=1; }
+  [ -s "$query" ]  || { echo "[ERROR] missing or empty query FASTA : $query"  >&2; missing=1; }
+done
+if [ "$missing" -ne 0 ]; then
+  echo "[ERROR] The lncRNA targets come from scripts/R/19_extract_lncRNA_for_intarna.R," >&2
+  echo "[ERROR] the miRNA queries from scripts/R/14_mirna_mRNA_integration.R." >&2
+  exit 1
+fi
+
+mkdir -p "$INTARNA_OUTPUT"
+
+for spec in "${runs[@]}"; do
+  read -r state ldir mdir <<<"$spec"
+  hr="${state%h}"
+  target="$INTARNA_CANDIDATES_DIR/Candidates_lncRNA_${state}_${ldir}.fa"
+  query="$MIRNA_FASTA_DIR/miRNAs_${mdir}_${hr}hr.fa"
+  out="$INTARNA_OUTPUT/Interact_Lnc${ldir}_mi${mdir}_${state}_modeM.csv"
+
+  echo "[INFO] IntaRNA Lnc${ldir} x mi${mdir} @ ${state}"
+  echo "[INFO]   -t $(basename "$target")  -q $(basename "$query")"
+  IntaRNA --mode=M -t "$target" -q "$query" --outMode=C --out "$out" \
+          ${THREADS:+--threads "$THREADS"}
+
+  n=$(( $(wc -l < "$out") - 1 ))
+  echo "[INFO]   -> $(basename "$out")  ($n duplexes)"
+done
+
+echo "[INFO] stage 12 complete -> $INTARNA_OUTPUT"
+echo "[INFO] Downstream: R21 retains duplexes with MFE <= -20 kcal/mol."

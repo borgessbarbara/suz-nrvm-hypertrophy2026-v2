@@ -602,6 +602,19 @@ against DOWN miRNAs and vice versa, because a sponging relationship predicts
 opposite directions. The Methods' MFE ≤ −20 kcal/mol is applied downstream in
 R21.
 
+**Fixed 22 Dec 2026 (B. Borges): the script did not do what this entry
+said.** It globbed every `*.fa` in its input folder (so R19's
+`Candidates_lncRNA_<tp>_ALL.fa` would also have run, against the UP
+miRNAs), wrote names such as
+`Interact_Candidates_lncRNA_6h_UP_miRNAs_DOWN_6hr.csv` (from which R21's
+patterns recover neither direction), looked for the miRNA FASTAs in
+`11_mirge3_output/` (R14 writes them), read lncRNA targets from
+`results/10_intarna_candidates/` (R19 writes
+`R19_intarna_lncRNA_candidates/`), and skipped a run with only a warning
+when a query was missing. It now runs exactly the four recorded commands, by
+fixed paths under `${RESULTS_DIR:-results}`, with the recorded output names;
+all eight FASTAs are checked first and a missing or empty one stops the run.
+
 ## Stages 13-16 — the circRNA branch
 
 The 31 Jul 2026 addendum reintroduced circRNA as an independent module. The

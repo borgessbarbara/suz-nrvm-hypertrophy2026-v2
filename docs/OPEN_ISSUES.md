@@ -292,6 +292,10 @@ no methodological justification. The loop reads like it was written for one
 batch and never extended, and the Methods describe reconstruction for the
 analysis as a whole.
 
+Since the 2 Nov 2026 sample decision, "every sample" means the 12 kept
+libraries; stage 15 never processes SQ3_ln, SQ4_ln, SQ5_ln or SQ6_ln
+(B. Borges, 22 Dec 2026).
+
 **Consequence to track:** the four circRNA IntaRNA target FASTAs, and through
 them bash 16 and the circRNA ceRNA triplets, are now built from all samples.
 The Methods sentence on CIRI-AS becomes true as written.

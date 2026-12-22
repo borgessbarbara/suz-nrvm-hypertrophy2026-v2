@@ -227,7 +227,7 @@ script's header. Nothing has a path baked in.
 | 12b | `12b_circrna_references.sh` | circrna | STAR index, refFlat, BWA index and `.fai` for the circRNA branch |
 | 13 | `13_circrna_circexplorer.sh` | circrna | HISAT2 (CLEAR settings), STAR, CIRCexplorer2, CLEAR `circ_quant`; 12 kept samples |
 | 14 | `14_circrna_ciriquant.sh` | circrna | CIRIquant; 12 kept samples |
-| 15 | `15_circrna_ciri_as.sh` | circrna | BWA-MEM → CIRI2 → CIRI-AS |
+| 15 | `15_circrna_ciri_as.sh` | circrna | BWA-MEM → CIRI2 → CIRI-AS; 12 kept samples |
 | 16 | `16_circrna_intarna.sh` | intarna | 4 circRNA–miRNA duplex runs |
 
 Stages `09b`–`09e` are the transcript-metadata chain. **`scripts/R/01` cannot

@@ -722,10 +722,25 @@ reference and the indexes of stages 12b and 04, and prints it
 
 **Original:** `CIRI_2_run_all_seba.sh`.
 
-**Changed:** parameterised BWA-MEM `-T 19 -t 20` → CIRI2 → CIRI-AS. The sample
-loop is **deliberately not widened**: the original is `for m in {13..16}`, so
-SQ13-SQ16 only, and no CIRI2/CIRI-AS loop exists for H1-H4 or SQ1-SQ8 anywhere.
-The stage defaults to those four and refuses `--all` without `--yes-widen`.
+**Changed:** parameterised BWA-MEM `-T 19 -t 20` → CIRI2 → CIRI-AS, with the
+original CIRI2 and CIRI-AS arguments. The original loop is `for m in
+{13..16}`, SQ13-SQ16 only. **Widened by decision (B. Borges, 14 Oct 2026;
+`OPEN_ISSUES.md` §7.3)** to every sample in the analysis; `--only
+SQ13_ln,SQ14_ln,SQ15_ln,SQ16_ln` reproduces the original four.
+
+**Changed 22 Dec 2026 (B. Borges):**
+
+- **"Every sample" now means the 12 kept libraries** (`LONGRNA_KEEP_IDS`);
+  SQ3_ln, SQ4_ln, SQ5_ln and SQ6_ln are never processed, and `--only`
+  accepts kept samples only. FASTQ paths come from the sample sheet
+  (`fastq_path`, `FASTQ_DIR`), not `fastq_manifest.tsv`.
+- **Every input checked before the first sample:** genome, GTF, BWA index
+  (default `$REF_DIR/bwa_GRCr8/GRCr8`), all FASTQs, CIRI2, CIRI-AS and the
+  tools. The stage stops if CIRI2 writes no `.ciri`. Outputs go under
+  `${RESULTS_DIR:-results}/15_ciri_as`.
+- **fastp reads the `.gz` files directly** (same settings, including
+  `-b 140 -B 140 -l 140`).
+- The leftover `--all` and `--yes-widen` flags, which did nothing, are gone.
 
 **Not carried:** two defects in the sibling `vis_run_ciri2_seba.sh` — its sample
 list reads `Q13 Q14 Q15 Q16` instead of `SQ13…SQ16`, and it `rm`s the PDFs it
